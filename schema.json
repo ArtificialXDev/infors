@@ -155,5 +155,87 @@
       }
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "$defs": {
+    "output": {
+      "title": "infors --json output",
+      "description": "Shape of the JSON document printed by `infors --json`. Every key is always present; unavailable values are null.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "username",
+        "hostname",
+        "os",
+        "distro",
+        "model",
+        "kernel",
+        "os_age",
+        "uptime",
+        "packages",
+        "shell",
+        "wm",
+        "de",
+        "cpu",
+        "gpu",
+        "memory",
+        "disk",
+        "resolution",
+        "theme",
+        "battery",
+        "song",
+        "colors",
+        "extras"
+      ],
+      "properties": {
+        "username": { "type": ["string", "null"] },
+        "hostname": { "type": ["string", "null"] },
+        "os": { "type": ["string", "null"] },
+        "distro": { "type": ["string", "null"] },
+        "model": { "type": ["string", "null"] },
+        "kernel": { "type": ["string", "null"] },
+        "os_age": { "type": ["string", "null"] },
+        "uptime": { "type": ["string", "null"] },
+        "packages": { "type": ["string", "null"] },
+        "shell": { "type": ["string", "null"] },
+        "wm": { "type": ["string", "null"] },
+        "de": { "type": ["string", "null"] },
+        "cpu": { "type": ["string", "null"] },
+        "gpu": {
+          "type": ["array", "null"],
+          "items": { "type": "string" }
+        },
+        "memory": { "type": ["string", "null"] },
+        "disk": {
+          "type": ["array", "null"],
+          "items": {
+            "type": "array",
+            "items": { "type": "string" },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "resolution": { "type": ["string", "null"] },
+        "theme": { "type": ["string", "null"] },
+        "battery": {
+          "type": ["array", "null"],
+          "items": { "type": "string" }
+        },
+        "song": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["artist", "album", "title"],
+          "properties": {
+            "artist": { "type": "string" },
+            "album": { "type": "string" },
+            "title": { "type": "string" }
+          }
+        },
+        "colors": { "type": ["string", "null"] },
+        "extras": {
+          "type": "object",
+          "additionalProperties": { "type": ["string", "null"] }
+        }
+      }
+    }
+  }
 }

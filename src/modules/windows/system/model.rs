@@ -95,7 +95,7 @@ fn read_reg_sz(subkey: &str, value: &str) -> Option<String> {
     if status != ERROR_SUCCESS as i32 || size == 0 {
         return None;
     }
-    let mut buf: Vec<u16> = vec![0u16; (size as usize + 1) / 2];
+    let mut buf: Vec<u16> = vec![0u16; (size as usize).div_ceil(2)];
     let mut size2 = size;
     let status = unsafe {
         RegGetValueW(

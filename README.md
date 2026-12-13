@@ -5,6 +5,9 @@
 
 ##### A fast, minimal, and customizable system information tool built in Rust — your alternative to Neofetch, for real power users.
 
+[![CI](https://github.com/Unanimous-Inc/infors/actions/workflows/ci.yml/badge.svg)](https://github.com/Unanimous-Inc/infors/actions/workflows/ci.yml)
+[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml)
+
 
 
 ## 💬 Feedback & Issues
@@ -464,6 +467,21 @@ To clear it, delete the directory: `rm -rf ~/.cache/infors` (or the path in `cac
 5. Create a Pull Request
 
 We welcome clean PRs and documented modules! ✨
+
+Every PR runs the same gates as `main`. Run them locally before pushing:
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked --all-targets     # unit + end-to-end CLI tests
+RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps --all-features
+cargo deny --config cargo-deny.toml check
+```
+
+The test matrix covers Linux and Windows on stable plus the pinned MSRV
+(`rust-version` in `Cargo.toml`, currently 1.88), `infors --json` is validated
+against `schema.json`, and a coverage report is published as a build artifact.
+`cargo deny` also runs weekly against the advisory database.
 
 ---
 
