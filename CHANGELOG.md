@@ -8,6 +8,12 @@ All notable changes to infors are documented here. The format follows
 
 ### Added
 
+- Optional on-disk cache for the slow collectors (`packages`, `theme`, `wm`) with the `cache` config section
+  (`enabled`, `ttl_seconds`, `dir`) and the `--no-cache`, `--refresh` and `--cache-dir <path>` flags.
+  Dynamic values (disk, memory, uptime, song, battery, CPU frequency) are never cached; corrupt, truncated or
+  older-schema entries are ignored and rewritten, and writes are atomic.
+- `--timing` prints a stable per-module wall-time table (module, milliseconds, cache hit) to stderr, keeping
+  stdout clean for pipes and `--json`.
 - Bundled color themes: `default`, `catppuccin-mocha`, `catppuccin-latte`, `gruvbox-dark`, `nord`,
   `tokyo-night`, `dracula`, `solarized-dark`, and `monochrome`. Select one with `--theme <name>` or
   the top-level `theme` config key; `--list-themes` previews them and `--no-theme` forces the default.

@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 /// Describes a single entry in the `modules` array.
 /// Entries are either literal strings (used for `break`) or objects describing a module.
@@ -58,8 +59,32 @@ pub struct Config {
     pub logo: Option<Logo>,
     #[serde(default)]
     pub flags: Flags,
+    #[serde(default)]
+    pub cache: CacheSection,
     #[serde(default, rename = "modules", alias = "layout")]
     pub layout: Vec<LayoutItem>,
+}
+
+/// The optional `cache` block: on-disk caching for slow collectors.
+///
+/// `ttl_seconds` only accepts the collectors that support caching; unknown
+/// names are ignored so a config written for a newer version stays valid.
+#[derive(Debug, Deserialize, Serialize, Clone)]
+#[serde(default)]
+pub struct CacheSection {
+    pub enabled: bool,
+    pub ttl_seconds: HashMap<String, u64>,
+    pub dir: Option<String>,
+}
+
+impl Default for CacheSection {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            ttl_seconds: HashMap::new(),
+            dir: None,
+        }
+    }
 }
 
 /// The optional `logo` block: custom ASCII art source and spacing.

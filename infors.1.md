@@ -40,6 +40,14 @@ infors can also accept **piped input** to render as ASCII art. This allows users
   Ignore files and run with built-in defaults.
 - `--json`  
   Print collected system information as JSON and exit.
+- `--timing`  
+  Print per-module wall time and whether the value came from the cache to standard error; standard output stays clean.
+- `--no-cache`  
+  Disable the on-disk cache for this run.
+- `--refresh`  
+  Ignore cached values, collect everything live, and rewrite the cache.
+- `--cache-dir <PATH>`  
+  Use a custom cache directory instead of the platform default.
 - `--no-color`, `--plain`  
   Disable ANSI colors (also honors the `NO_COLOR` environment variable).
 - `--modules <LIST>`  
@@ -147,9 +155,11 @@ Edit the file to adjust appearance, enabled modules, spacing, or output order.
 ## ENVIRONMENT
 - **XDG_CONFIG_HOME**: Specifies the base directory for user-specific configuration files. Defaults to `~/.config` if not set.
 - **VISUAL**, **EDITOR**: Editor used by `infors config edit`; `VISUAL` takes precedence.
+- **XDG_CACHE_HOME**: Base directory for the on-disk collector cache. Defaults to `~/.cache` if not set; the cache lives in its `infors` subdirectory. On Windows it is `%LOCALAPPDATA%\infors\cache`.
 
 ## FILE
 - `~/.config/infors/config.jsonc`
+- `~/.cache/infors/` (cache; delete it to clear, or honor `cache.dir` / `--cache-dir`)
 
 ## WIKI
 Please report bugs or feature requests at:  

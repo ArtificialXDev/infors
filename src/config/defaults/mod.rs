@@ -121,6 +121,24 @@ pub const DEFAULT_CONFIG: &str = r#"// ===============================
         "os_age_shorthand": "tiny"
     },
 
+    // -------------------------------
+    // cache - Optional on-disk cache for slow collectors
+    // -------------------------------
+    // Cached values are treated as a hint: a missing, corrupt or expired entry
+    // simply falls back to reading the system. Dynamic data (disk, memory,
+    // uptime, song, battery, ...) is never cached.
+    "cache": {
+        // Set to false to always collect everything live.
+        "enabled": true,
+
+        // Per-collector lifetime in seconds. Supported: "packages", "theme", "wm".
+        "ttl_seconds": { "packages": 86400, "theme": 3600, "wm": 3600 },
+
+        // Cache directory override. Empty uses the platform cache dir
+        // (Linux: $XDG_CACHE_HOME/infors, Windows: %LOCALAPPDATA%\infors\cache).
+        "dir": ""
+    },
+
     // Optional logo overrides: custom ASCII source and spacing.
     // "logo": {
     //     "type": "file",

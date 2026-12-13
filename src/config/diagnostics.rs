@@ -12,7 +12,9 @@ use serde_json::Value;
 use serde_json::map::Map;
 
 /// Keys accepted at the root of the config file.
-pub const ROOT_KEYS: &[&str] = &["$schema", "theme", "logo", "flags", "modules", "layout"];
+pub const ROOT_KEYS: &[&str] = &[
+    "$schema", "theme", "logo", "cache", "flags", "modules", "layout",
+];
 
 /// Keys accepted inside the `flags` object.
 pub const FLAGS_KEYS: &[&str] = &[
@@ -41,6 +43,9 @@ pub const FLAGS_KEYS: &[&str] = &[
     "uptime_shorthand",
     "os_age_shorthand",
 ];
+
+/// Keys accepted inside the optional `cache` object.
+pub const CACHE_KEYS: &[&str] = &["enabled", "ttl_seconds", "dir"];
 
 /// Keys accepted inside the optional `logo` object.
 pub const LOGO_KEYS: &[&str] = &["type", "source", "padding"];
@@ -188,6 +193,15 @@ fn walk_root(root: &Map<String, Value>, found: &mut Vec<UnknownEntry>) {
                     for flag in flags.keys() {
                         if !FLAGS_KEYS.contains(&flag.as_str()) {
                             push(found, "flags", flag, FLAGS_KEYS);
+                        }
+                    }
+                }
+            }
+            "cache" => {
+                if let Value::Object(cache) = value {
+                    for cache_key in cache.keys() {
+                        if !CACHE_KEYS.contains(&cache_key.as_str()) {
+                            push(found, "cache", cache_key, CACHE_KEYS);
                         }
                     }
                 }
