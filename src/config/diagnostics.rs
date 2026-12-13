@@ -305,10 +305,7 @@ pub fn key_sites(source: &str) -> Vec<KeySite> {
                     } else {
                         format!("{parent}.{content}")
                     };
-                    sites.push(KeySite {
-                        path,
-                        offset: i + 1,
-                    });
+                    sites.push(KeySite { path, offset: i });
                 }
                 i = next;
             }
@@ -575,6 +572,10 @@ pub fn hint_for(message: &str) -> &'static str {
         "use an unquoted number, like `4`"
     } else if message.contains("expected array") {
         "use a list, like [\"/\", \"/home\"]"
+    } else if message.contains("expected comma") {
+        "add a comma after the previous value or entry"
+    } else if message.contains("expected colon") {
+        "separate the key and value with `:`"
     } else if message.contains("expected object") {
         "use an object, like { \"type\": \"cpu\" }"
     } else if message.contains("EOF") || message.contains("unexpected end") {
@@ -736,7 +737,19 @@ mod tests {
         let found = unknown_entries(source);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].path, "modules[1]");
-        assert_eq!(found[0].position(source), Some((4, 26)));
+        assert_eq!(found[0].position(source), Some((4, 25)));
+    }
+
+    #[test]
+    fn attributes_a_missing_comma_to_the_following_key() {
+        let source = "{\n  \"flags\": { \"cpu_brand\": true }\n  \"layout\": []\n}\n";
+        match check(source) {
+            CheckOutcome::Failed { line, key, .. } => {
+                assert_eq!(line, 3);
+                assert_eq!(key.as_deref(), Some("layout"));
+            }
+            other => panic!("expected Failed, got {other:?}"),
+        }
     }
 
     #[test]

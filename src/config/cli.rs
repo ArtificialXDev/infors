@@ -324,55 +324,62 @@ fn shell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
 
-/// Splits an editor command into words, honoring single and double quotes.
+/// Splits an editor command into words, honoring quotes and backslash escapes.
 ///
-/// `VISUAL` values such as `"/opt/My Editor/bin/editor" --wait` must survive
-/// as one executable plus one argument rather than five fragments.
+/// `VISUAL` values such as `"/opt/My Editor/bin/editor" --wait` must survive as
+/// one executable plus one argument, while Windows paths like
+/// `C:\Windows\notepad.exe` keep their separators: a backslash only escapes a
+/// quote, another backslash, or whitespace, and is literal everywhere else.
 fn split_command(value: &str) -> Vec<String> {
     let mut words = Vec::new();
     let mut current = String::new();
     let mut started = false;
     let mut quote: Option<char> = None;
-    let mut chars = value.chars();
+    let mut chars = value.chars().peekable();
 
     while let Some(character) = chars.next() {
-        match quote {
-            Some(active) if character == active => {
+        if let Some(active) = quote {
+            if character == active {
                 quote = None;
-                started = true;
-            }
-            Some('"') if character == '\\' => {
-                if let Some(escaped) = chars.next() {
-                    current.push(escaped);
-                    started = true;
-                }
-            }
-            Some(_) => {
+            } else if active == '"'
+                && character == '\\'
+                && matches!(chars.peek(), Some('"') | Some('\\'))
+                && let Some(escaped) = chars.next()
+            {
+                current.push(escaped);
+            } else {
                 current.push(character);
+            }
+            started = true;
+            continue;
+        }
+
+        match character {
+            '"' | '\'' => {
+                quote = Some(character);
                 started = true;
             }
-            None => match character {
-                '"' | '\'' => {
-                    quote = Some(character);
+            '\\' => match chars.peek().copied() {
+                Some(next) if matches!(next, '"' | '\'' | '\\') || next.is_whitespace() => {
+                    chars.next();
+                    current.push(next);
                     started = true;
-                }
-                '\\' => {
-                    if let Some(escaped) = chars.next() {
-                        current.push(escaped);
-                        started = true;
-                    }
-                }
-                _ if character.is_whitespace() => {
-                    if started {
-                        words.push(std::mem::take(&mut current));
-                        started = false;
-                    }
                 }
                 _ => {
-                    current.push(character);
+                    current.push('\\');
                     started = true;
                 }
             },
+            _ if character.is_whitespace() => {
+                if started {
+                    words.push(std::mem::take(&mut current));
+                    started = false;
+                }
+            }
+            _ => {
+                current.push(character);
+                started = true;
+            }
         }
     }
 
@@ -583,6 +590,22 @@ mod tests {
         );
         assert_eq!(split_command("  nano  "), vec!["nano"]);
         assert_eq!(split_command("code --wait"), vec!["code", "--wait"]);
+        assert_eq!(
+            split_command(r"C:\Windows\notepad.exe"),
+            vec![r"C:\Windows\notepad.exe"]
+        );
+        assert_eq!(
+            split_command(r#""C:\Tools\code.exe" --wait"#),
+            vec![r"C:\Tools\code.exe", "--wait"]
+        );
+        assert_eq!(
+            split_command(r"C:\Program\ Files\editor.exe"),
+            vec![r"C:\Program Files\editor.exe"]
+        );
+        assert_eq!(
+            split_command(r#""a \"quoted\" b" c"#),
+            vec![r#"a "quoted" b"#, "c"]
+        );
     }
 
     #[test]
