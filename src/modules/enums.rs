@@ -204,10 +204,10 @@ impl FromStr for DiskDisplay {
 }
 
 /// Controls how battery information is displayed.
-/// - Off: Only show percent and status (e.g., "85% [Charging]").
+/// - Off: Only show percent and status (e.g., `85% [Charging]`).
 /// - Bar: Show only a bar.
-/// - InfoBar: Show percent, status, and bar (e.g., "85% [Charging] [███]").
-/// - BarInfo: Show bar, percent, and status (e.g., "[███] 85% [Charging]"). (default)
+/// - InfoBar: Show percent, status, and bar (e.g., `85% [Charging] [███]`).
+/// - BarInfo: Show bar, percent, and status (e.g., `[███] 85% [Charging]`). (default)
 #[derive(Debug, Clone, Copy)]
 pub enum BatteryDisplayMode {
     Off,
