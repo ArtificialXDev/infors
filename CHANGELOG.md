@@ -12,6 +12,10 @@ All notable changes to infors are documented here. The format follows
   `tokyo-night`, `dracula`, `solarized-dark`, and `monochrome`. Select one with `--theme <name>` or
   the top-level `theme` config key; `--list-themes` previews them and `--no-theme` forces the default.
   Themes recolor labels, values, and the ASCII palette, while an explicit `ascii_colors` value still wins.
+- `infors config` subcommands: `path` (with `--shell`), `init` (`--force`), `check`, `edit`, `show`, `schema`.
+- `infors config check` reports parse errors as `file:line:column` with the offending key and a hint; unknown keys and modules are non-fatal warnings with "did you mean" suggestions.
+- `infors config show` prints the effective configuration (defaults + file + CLI flags) as JSONC.
+- Shell completions and `--help` now cover the `config` subcommands.
 
 ## [2.0.0] - 2026-12-12
 

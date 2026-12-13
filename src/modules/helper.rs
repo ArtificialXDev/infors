@@ -2,7 +2,7 @@ use crate::config;
 use std::collections::{HashMap, HashSet};
 
 /// Captures configuration overrides controlled by CLI switches.
-#[derive(Default, Debug)]
+#[derive(Default, Debug, Clone)]
 pub struct CliOverrides {
     pub flags: HashMap<String, String>,
     pub only_modules: Option<Vec<String>>,
@@ -34,7 +34,7 @@ impl CliOverrides {
 ///
 /// Exits early with `Err(code)` when a flag performs an action such as
 /// `--help` (code `0`) or reports a usage error (code `1`).
-pub fn handle_args(args: &mut std::env::Args) -> Result<CliOverrides, i32> {
+pub fn handle_args<I: Iterator<Item = String>>(mut args: I) -> Result<CliOverrides, i32> {
     let mut overrides = CliOverrides::default();
 
     while let Some(arg) = args.next() {
@@ -58,8 +58,12 @@ pub fn handle_args(args: &mut std::env::Args) -> Result<CliOverrides, i32> {
                 return Err(0);
             }
             "--completions" => {
-                let shell = expect_value(args, "--completions")?;
-                print_completions(&shell);
+                let shell = expect_value(&mut args, "--completions")?;
+                let rendered = completions(&shell);
+                print!("{rendered}");
+                if !rendered.ends_with('\n') {
+                    println!();
+                }
                 return Err(0);
             }
             "--init" | "-i" => {
@@ -102,9 +106,36 @@ pub fn handle_args(args: &mut std::env::Args) -> Result<CliOverrides, i32> {
                 return Err(0);
             }
             "--config" => {
-                let val = expect_value(args, "--config")?;
+                let val = expect_value(&mut args, "--config")?;
                 overrides.use_defaults = false;
                 overrides.config_path = Some(val);
+            }
+            "config" => {
+                let rest: Vec<String> = args.collect();
+                let (sub_args, flag_args) = split_config_args(&rest);
+
+                let extra = handle_args(flag_args.into_iter())?;
+                merge_overrides(&mut overrides, extra);
+
+                return match config::cli::parse(
+                    &sub_args,
+                    overrides.config_path.as_deref(),
+                    overrides.use_defaults,
+                ) {
+                    Ok(Some(command)) => {
+                        let code = config::cli::run(&command, &overrides);
+                        Err(code)
+                    }
+                    Ok(None) => {
+                        println!("{}", config::cli::help());
+                        Err(0)
+                    }
+                    Err(message) => {
+                        println!("❌ {message}");
+                        println!("⚠️ use `infors config --help` for more info");
+                        Err(1)
+                    }
+                };
             }
             "--no-config" => {
                 overrides.use_defaults = true;
@@ -120,7 +151,7 @@ pub fn handle_args(args: &mut std::env::Args) -> Result<CliOverrides, i32> {
                 overrides.no_color = true;
             }
             "--theme" => {
-                let val = expect_value(args, "--theme")?;
+                let val = expect_value(&mut args, "--theme")?;
                 overrides.theme = Some(val);
             }
             "--no-theme" => {
@@ -134,7 +165,7 @@ pub fn handle_args(args: &mut std::env::Args) -> Result<CliOverrides, i32> {
                 return Err(0);
             }
             "--modules" => {
-                let val = expect_value(args, "--modules")?;
+                let val = expect_value(&mut args, "--modules")?;
                 let modules = val
                     .split(',')
                     .map(|item| item.trim().to_string())
@@ -147,63 +178,63 @@ pub fn handle_args(args: &mut std::env::Args) -> Result<CliOverrides, i32> {
                 };
             }
             "--ascii_distro" => {
-                let val = expect_value(args, "--ascii_distro")?;
+                let val = expect_value(&mut args, "--ascii_distro")?;
                 overrides.set_string("ascii_distro", val);
             }
             "--ascii_colors" => {
-                let val = expect_value(args, "--ascii_colors")?;
+                let val = expect_value(&mut args, "--ascii_colors")?;
                 overrides.set_string("ascii_colors", val);
             }
             "--custom_ascii_path" => {
-                let val = expect_value(args, "--custom_ascii_path")?;
+                let val = expect_value(&mut args, "--custom_ascii_path")?;
                 overrides.set_string("custom_ascii_path", val);
             }
             "--battery-display" => {
-                let val = expect_value(args, "--battery-display")?;
+                let val = expect_value(&mut args, "--battery-display")?;
                 overrides.set_string("battery_display", val);
             }
             "--disk-display" => {
-                let val = expect_value(args, "--disk-display")?;
+                let val = expect_value(&mut args, "--disk-display")?;
                 overrides.set_string("disk_display", val);
             }
             "--disk-subtitle" => {
-                let val = expect_value(args, "--disk-subtitle")?;
+                let val = expect_value(&mut args, "--disk-subtitle")?;
                 overrides.set_string("disk_subtitle", val);
             }
             "--disk-path" => {
-                let val = expect_value(args, "--disk-path")?;
+                let val = expect_value(&mut args, "--disk-path")?;
                 overrides.set_string("disk_paths", val);
             }
             "--memory-unit" => {
-                let val = expect_value(args, "--memory-unit")?;
+                let val = expect_value(&mut args, "--memory-unit")?;
                 overrides.set_string("memory_unit", val);
             }
             "--packages" | "--package-managers" => {
-                let val = expect_value(args, arg.as_str())?;
+                let val = expect_value(&mut args, arg.as_str())?;
                 overrides.set_string("package_managers", val);
             }
             "--uptime" => {
-                let val = expect_value(args, "--uptime")?;
+                let val = expect_value(&mut args, "--uptime")?;
                 overrides.set_string("uptime_shorthand", val);
             }
             "--os-age" => {
-                let val = expect_value(args, "--os-age")?;
+                let val = expect_value(&mut args, "--os-age")?;
                 overrides.set_string("os_age_shorthand", val);
             }
             "--distro-display" => {
-                let val = expect_value(args, "--distro-display")?;
+                let val = expect_value(&mut args, "--distro-display")?;
                 overrides.set_string("distro_display", val);
             }
             "--color-blocks" => {
-                let val = expect_value(args, "--color-blocks")?;
+                let val = expect_value(&mut args, "--color-blocks")?;
                 overrides.set_string("color_blocks", val);
             }
             "--cpu-temp-unit" => {
-                let val = expect_value(args, "--cpu-temp-unit")?;
+                let val = expect_value(&mut args, "--cpu-temp-unit")?;
                 overrides.set_string("cpu_temp", val);
             }
             "--only" => {
-                let val = expect_value(args, "--only")?;
+                let val = expect_value(&mut args, "--only")?;
                 let modules = val
                     .split(',')
                     .map(|item| item.trim().to_string())
@@ -216,7 +247,7 @@ pub fn handle_args(args: &mut std::env::Args) -> Result<CliOverrides, i32> {
                 };
             }
             "--hide" => {
-                let val = expect_value(args, "--hide")?;
+                let val = expect_value(&mut args, "--hide")?;
                 for entry in val.split(',') {
                     let trimmed = entry.trim();
                     if !trimmed.is_empty() {
@@ -255,7 +286,89 @@ pub fn handle_args(args: &mut std::env::Args) -> Result<CliOverrides, i32> {
     Ok(overrides)
 }
 
-fn expect_value(args: &mut std::env::Args, flag: &str) -> Result<String, i32> {
+/// Flags that consume the following argument as their value.
+const VALUE_FLAGS: &[&str] = &[
+    "--completions",
+    "--theme",
+    "--config",
+    "--modules",
+    "--only",
+    "--hide",
+    "--ascii_distro",
+    "--ascii_colors",
+    "--custom_ascii_path",
+    "--battery-display",
+    "--disk-display",
+    "--disk-subtitle",
+    "--disk-path",
+    "--memory-unit",
+    "--packages",
+    "--package-managers",
+    "--uptime",
+    "--os-age",
+    "--distro-display",
+    "--color-blocks",
+    "--cpu-temp-unit",
+];
+
+/// Splits the arguments after `config` into the subcommand and global flags.
+///
+/// This keeps `infors config show --memory-unit gib` and
+/// `infors --memory-unit gib config show` equivalent: flags on either side of
+/// the `config` keyword reach the same override set.
+fn split_config_args(rest: &[String]) -> (Vec<String>, Vec<String>) {
+    let mut sub_args = Vec::new();
+    let mut flag_args = Vec::new();
+    let mut args = rest.iter();
+
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--shell" | "--force" | "-f" | "--help" | "-h" | "help" => {
+                sub_args.push(arg.clone());
+            }
+            _ if arg.starts_with('-') => {
+                flag_args.push(arg.clone());
+                if VALUE_FLAGS.contains(&arg.as_str())
+                    && let Some(value) = args.next()
+                {
+                    flag_args.push(value.clone());
+                }
+            }
+            _ => sub_args.push(arg.clone()),
+        }
+    }
+
+    (sub_args, flag_args)
+}
+
+/// Folds flags parsed after the `config` keyword into the main override set.
+fn merge_overrides(base: &mut CliOverrides, extra: CliOverrides) {
+    base.flags.extend(extra.flags);
+    base.hide_modules.extend(extra.hide_modules);
+    if extra.only_modules.is_some() {
+        base.only_modules = extra.only_modules;
+    }
+    if extra.config_path.is_some() {
+        base.config_path = extra.config_path;
+        base.use_defaults = false;
+    }
+    if extra.use_defaults {
+        base.use_defaults = true;
+        base.config_path = None;
+    }
+    if extra.modules.is_some() {
+        base.modules = extra.modules;
+    }
+    if extra.theme.is_some() {
+        base.theme = extra.theme;
+    }
+    base.donut |= extra.donut;
+    base.no_theme |= extra.no_theme;
+    base.json |= extra.json;
+    base.no_color |= extra.no_color;
+}
+
+fn expect_value(args: &mut impl Iterator<Item = String>, flag: &str) -> Result<String, i32> {
     if let Some(val) = args.next() {
         Ok(val)
     } else {
@@ -323,26 +436,61 @@ const LONG_OPTIONS: &[&str] = &[
     "--no-de-version",
 ];
 
-fn print_completions(shell: &str) {
-    let options = LONG_OPTIONS.join(" ");
+/// Words offered by the shell completions.
+fn completion_words() -> String {
+    let mut words: Vec<&str> = LONG_OPTIONS.to_vec();
+    words.push("config");
+    words.extend(crate::config::cli::SUBCOMMANDS);
+    words.extend(["--shell", "--force"]);
+    words.join(" ")
+}
+
+/// Renders completions for `shell`, or a usage message for unknown shells.
+fn completions(shell: &str) -> String {
+    let words = completion_words();
+    let mut out = String::new();
 
     match shell.to_ascii_lowercase().as_str() {
         "bash" => {
-            println!("# bash completion for infors\ncomplete -W \"{options}\" infors");
+            out.push_str(&format!(
+                "# bash completion for infors\ncomplete -W \"{words}\" infors\n"
+            ));
         }
         "zsh" => {
-            println!("#compdef infors\n_arguments '*: :({options})'");
+            out.push_str(&format!("#compdef infors\n_arguments '*: :({words})'\n"));
         }
         "fish" => {
             for option in LONG_OPTIONS {
-                println!("complete -c infors -l {}", &option[2..]);
+                out.push_str(&format!("complete -c infors -l {}\n", &option[2..]));
             }
+            out.push_str("complete -c infors -n \"__fish_use_subcommand\" -a config -d \"Manage config.jsonc\"\n");
+            for (name, description) in [
+                ("path", "Print the active config path"),
+                ("init", "Write the default config if missing"),
+                ("check", "Validate the config and report errors"),
+                ("edit", "Open the config in $VISUAL/$EDITOR"),
+                ("show", "Print the effective merged config"),
+                ("schema", "Print the bundled JSON Schema"),
+            ] {
+                out.push_str(&format!(
+                    "complete -c infors -n \"__fish_seen_subcommand_from config\" -a {name} -d \"{description}\"\n"
+                ));
+            }
+            for name in crate::config::cli::SUBCOMMANDS {
+                out.push_str(&format!(
+                    "complete -c infors -n \"__fish_seen_subcommand_from {name}\" -l config -r -d \"Config file to use\"\n"
+                ));
+            }
+            out.push_str("complete -c infors -n \"__fish_seen_subcommand_from path\" -l shell -d \"Print an export line\"\n");
+            out.push_str("complete -c infors -n \"__fish_seen_subcommand_from init\" -l force -s f -d \"Overwrite existing config\"\n");
         }
         other => {
-            println!("❌ Unsupported shell: {other}");
-            println!("⚠️ Supported shells: bash, zsh, fish");
+            out.push_str(&format!("❌ Unsupported shell: {other}\n"));
+            out.push_str("⚠️ Supported shells: bash, zsh, fish\n");
         }
     }
+
+    out
 }
 
 #[allow(clippy::print_literal)]
@@ -353,6 +501,15 @@ pub fn print_help() {
 
 USAGE:
   infors [OPTIONS]
+  infors config <SUBCOMMAND> [OPTIONS]
+
+SUBCOMMANDS:
+  config path              Print the active config path (--shell for an export line)
+  config init              Write the default config when missing (--force to overwrite)
+  config check             Validate the config, reporting line:column on errors
+  config edit              Open the config in $VISUAL / $EDITOR
+  config show              Print the effective merged config as JSONC
+  config schema            Print the bundled JSON Schema
 
 OPTIONS:
   -V, --version            Print version information and exit
@@ -430,6 +587,9 @@ EXAMPLES:
   infors --modules cpu,memory    🧩 Compose a layout on the fly
   infors --completions bash      🐚 Generate shell completions
   infors --list-options          📜 View all available configuration keys
+  infors config path             📍 Where does my config live?
+  infors config check            ✅ Does my config parse?
+  infors config show             👀 What values actually run?
 
 TIPS:
   • Adjust styles in the `flags` section (e.g., ascii_distro, disk_display, battery_display)
@@ -568,4 +728,136 @@ Add, remove, or duplicate modules to customize your output. Mix in "break" strin
 ✏️  Edit config.jsonc in your favorite text editor. Inline comments explain each option in detail.
         "#
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(items: &[&str]) -> Result<CliOverrides, i32> {
+        handle_args(items.iter().map(|item| item.to_string()))
+    }
+
+    #[test]
+    fn no_arguments_yield_default_overrides() {
+        let overrides = parse(&[]).expect("empty argv is valid");
+        assert!(overrides.flags.is_empty());
+        assert!(!overrides.json && !overrides.donut && !overrides.no_color);
+    }
+
+    #[test]
+    fn existing_flags_keep_their_meaning() {
+        let overrides = parse(&[
+            "--memory-unit",
+            "gib",
+            "--only",
+            "cpu, memory",
+            "--hide",
+            "song",
+            "--json",
+            "--no-color",
+        ])
+        .expect("valid flags");
+
+        assert_eq!(
+            overrides.flags.get("memory_unit").map(String::as_str),
+            Some("gib")
+        );
+        assert_eq!(
+            overrides.only_modules.as_deref(),
+            Some(&["cpu".to_string(), "memory".to_string()][..])
+        );
+        assert!(overrides.hide_modules.contains("song"));
+        assert!(overrides.json);
+        assert!(overrides.no_color);
+    }
+
+    #[test]
+    fn boolean_toggles_still_pair_up() {
+        let overrides = parse(&["--no-cpu-brand", "--shell-path"]).expect("valid flags");
+        assert_eq!(
+            overrides.flags.get("cpu_brand").map(String::as_str),
+            Some("false")
+        );
+        assert_eq!(
+            overrides.flags.get("shell_path").map(String::as_str),
+            Some("true")
+        );
+    }
+
+    #[test]
+    fn split_keeps_global_flags_out_of_the_subcommand() {
+        let rest: Vec<String> = ["show", "--memory-unit", "gib", "--only", "cpu"]
+            .iter()
+            .map(|item| item.to_string())
+            .collect();
+        let (sub_args, flag_args) = split_config_args(&rest);
+
+        assert_eq!(sub_args, vec!["show".to_string()]);
+        assert_eq!(
+            flag_args,
+            vec![
+                "--memory-unit".to_string(),
+                "gib".to_string(),
+                "--only".to_string(),
+                "cpu".to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn split_keeps_subcommand_only_flags_in_place() {
+        let rest: Vec<String> = ["init", "--force", "--no-config"]
+            .iter()
+            .map(|item| item.to_string())
+            .collect();
+        let (sub_args, flag_args) = split_config_args(&rest);
+        assert_eq!(sub_args, vec!["init".to_string(), "--force".to_string()]);
+        assert_eq!(flag_args, vec!["--no-config".to_string()]);
+    }
+
+    #[test]
+    fn config_subcommands_do_not_swallow_trailing_flags() {
+        let overrides = parse(&[
+            "config",
+            "show",
+            "--no-config",
+            "--memory-unit",
+            "gib",
+            "--only",
+            "cpu,memory",
+        ]);
+        assert_eq!(overrides.err(), Some(0));
+    }
+
+    #[test]
+    fn theme_flags_after_config_still_reach_the_command() {
+        assert_eq!(
+            parse(&["config", "show", "--no-config", "--theme", "nord"]).err(),
+            Some(0)
+        );
+        assert_eq!(
+            parse(&["--theme", "nord", "config", "show", "--no-config"]).err(),
+            Some(0)
+        );
+    }
+
+    #[test]
+    fn config_errors_keep_the_exit_code_of_usage_problems() {
+        assert_eq!(parse(&["config"]).err(), Some(0));
+        assert_eq!(parse(&["config", "nope"]).err(), Some(1));
+        assert_eq!(parse(&["config", "show", "--bogus"]).err(), Some(1));
+    }
+
+    #[test]
+    fn completions_mention_the_config_subcommands() {
+        let bash = completions("bash");
+        for word in ["config", "path", "check", "show", "schema"] {
+            assert!(bash.contains(word), "bash completion missing {word}");
+        }
+        let fish = completions("fish");
+        assert!(fish.contains("__fish_seen_subcommand_from config"));
+        assert!(fish.contains("-l shell"));
+        assert!(completions("tcsh").contains("Unsupported shell"));
+    }
 }
