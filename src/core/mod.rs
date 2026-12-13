@@ -4,6 +4,7 @@ use std::{
     collections::{HashMap, HashSet},
     str::FromStr,
     sync::Arc,
+    time::{Duration, Instant},
 };
 
 use once_cell::sync::OnceCell;
@@ -12,6 +13,7 @@ use rayon::prelude::*;
 use data::Data;
 
 use crate::{
+    cache::{Cache, CacheConfig},
     config::settings,
     modules::{
         desktop::{de::get_de, resolution::get_resolution, theme::get_theme, wm::get_wm},
@@ -89,6 +91,33 @@ impl ModuleKind {
         }
     }
 
+    /// The canonical name used in layouts, timing output and cache entries.
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Titles => "titles",
+            Self::Os => "os",
+            Self::Distro => "distro",
+            Self::Model => "model",
+            Self::Kernel => "kernel",
+            Self::OsAge => "os_age",
+            Self::Uptime => "uptime",
+            Self::Packages => "packages",
+            Self::Shell => "shell",
+            Self::Wm => "wm",
+            Self::De => "de",
+            Self::Cpu => "cpu",
+            Self::Gpu => "gpu",
+            Self::Memory => "memory",
+            Self::Disk => "disk",
+            Self::Resolution => "resolution",
+            Self::Theme => "theme",
+            Self::Battery => "battery",
+            Self::Song => "song",
+            Self::Colors => "colors",
+            Self::Extra(name) => name,
+        }
+    }
+
     /// Every module name accepted in the `modules` layout, in display order.
     pub fn all_names() -> Vec<&'static str> {
         let mut names = vec![
@@ -129,21 +158,35 @@ pub fn module_names() -> Vec<&'static str> {
 
 struct CollectContext {
     flags: settings::Flags,
+    cache: Cache,
     wm: OnceCell<Option<String>>,
+    wm_from_cache: OnceCell<bool>,
     de: OnceCell<Option<String>>,
 }
 
 impl CollectContext {
-    fn new(flags: settings::Flags) -> Self {
+    fn new(flags: settings::Flags, cache: Cache) -> Self {
         Self {
             flags,
+            cache,
             wm: OnceCell::new(),
+            wm_from_cache: OnceCell::new(),
             de: OnceCell::new(),
         }
     }
 
     fn get_wm(&self) -> Option<String> {
-        self.wm.get_or_init(get_wm).clone()
+        self.wm
+            .get_or_init(|| {
+                let (wm, cached) = self.cache.resolve("wm", "", get_wm);
+                let _ = self.wm_from_cache.set(cached);
+                wm
+            })
+            .clone()
+    }
+
+    fn wm_was_cached(&self) -> bool {
+        *self.wm_from_cache.get().unwrap_or(&false)
     }
 
     fn get_de(&self) -> Option<String> {
@@ -156,12 +199,22 @@ impl CollectContext {
     }
 }
 
+/// Per-module wall time collected for `--timing`.
+#[derive(Debug, Clone)]
+struct ModuleTiming {
+    module: &'static str,
+    elapsed: Duration,
+    cached: bool,
+}
+
 pub struct Core {
     output: String,
     flags: settings::Flags,
     layout: Vec<settings::LayoutItem>,
     logo: settings::Logo,
     data: Data,
+    cache: Cache,
+    timing: bool,
 }
 
 impl Core {
@@ -173,12 +226,26 @@ impl Core {
             layout,
             logo: settings::Logo::default(),
             data: Data::default(),
+            cache: Cache::disabled(),
+            timing: false,
         }
     }
 
     /// Attaches the `logo` configuration block.
     pub fn with_logo(mut self, logo: settings::Logo) -> Self {
         self.logo = logo;
+        self
+    }
+
+    /// Attaches the on-disk cache configuration.
+    pub fn with_cache(mut self, config: CacheConfig) -> Self {
+        self.cache = Cache::new(config);
+        self
+    }
+
+    /// Enables the per-module timing table on stderr.
+    pub fn with_timing(mut self, timing: bool) -> Self {
+        self.timing = timing;
         self
     }
 
@@ -416,7 +483,7 @@ impl Core {
         self.output.clone()
     }
 
-    fn collect_data_parallel(&self) -> Data {
+    fn collect_data_parallel(&mut self) -> Data {
         let mut required = HashSet::new();
 
         for item in &self.layout {
@@ -425,10 +492,10 @@ impl Core {
                     continue;
                 }
 
-                if let Some(field_name) = module.field_name() {
-                    if let Some(kind) = ModuleKind::from_field_name(field_name) {
-                        required.insert(kind);
-                    }
+                if let Some(field_name) = module.field_name()
+                    && let Some(kind) = ModuleKind::from_field_name(field_name)
+                {
+                    required.insert(kind);
                 }
             }
         }
@@ -437,24 +504,62 @@ impl Core {
             return Data::default();
         }
 
-        let context = Arc::new(CollectContext::new(self.flags.clone()));
+        let context = Arc::new(CollectContext::new(self.flags.clone(), self.cache.clone()));
         let modules: Vec<_> = required.into_iter().collect();
+        let timing = self.timing;
+        let collect_start = timing.then(Instant::now);
 
-        let results: Vec<Data> = modules
+        let results: Vec<(ModuleKind, Data, bool, Duration)> = modules
             .into_par_iter()
-            .map(|kind| Self::collect_module_data(kind, context.clone()))
+            .map(|kind| {
+                let start = Instant::now();
+                let (data, cached) = Self::collect_module_data(kind, context.clone());
+                let elapsed = if timing {
+                    start.elapsed()
+                } else {
+                    Duration::ZERO
+                };
+                (kind, data, cached, elapsed)
+            })
             .collect();
 
+        // Merge in the canonical module order so the outcome never depends on
+        // which parallel task happened to finish first.
+        let names = ModuleKind::all_names();
+        let mut results = results;
+        results.sort_by_key(|(kind, ..)| {
+            names
+                .iter()
+                .position(|name| *name == kind.name())
+                .unwrap_or(usize::MAX)
+        });
+
+        if timing {
+            let total = collect_start
+                .map(|start| start.elapsed())
+                .unwrap_or_default();
+            let timings: Vec<ModuleTiming> = results
+                .iter()
+                .map(|(kind, _, cached, elapsed)| ModuleTiming {
+                    module: kind.name(),
+                    elapsed: *elapsed,
+                    cached: *cached,
+                })
+                .collect();
+            print_timings(&timings, total);
+        }
+
         let mut data = Data::default();
-        for update in results {
+        for (_, update, ..) in results {
             Self::merge_data(&mut data, update);
         }
 
         data
     }
 
-    fn collect_module_data(kind: ModuleKind, context: Arc<CollectContext>) -> Data {
+    fn collect_module_data(kind: ModuleKind, context: Arc<CollectContext>) -> (Data, bool) {
         let mut data = Data::default();
+        let mut from_cache = false;
         let flags = &context.flags;
 
         match kind {
@@ -492,17 +597,25 @@ impl Core {
                 data.uptime = uptime;
             }
             ModuleKind::Packages => {
-                let packages = get_packages(
-                    PackageShorthand::from_str(&flags.package_managers)
-                        .unwrap_or(PackageShorthand::On),
-                );
+                let shorthand = PackageShorthand::from_str(&flags.package_managers)
+                    .unwrap_or(PackageShorthand::On);
+                let variant = match shorthand {
+                    PackageShorthand::Off => "off",
+                    PackageShorthand::On => "on",
+                    PackageShorthand::Tiny => "tiny",
+                };
+                let (packages, cached) = context
+                    .cache
+                    .resolve("packages", variant, || get_packages(shorthand));
                 data.packages = packages;
+                from_cache = cached;
             }
             ModuleKind::Shell => {
                 data.shell = get_shell(flags.shell_path, flags.shell_version);
             }
             ModuleKind::Wm => {
                 data.wm = context.get_wm();
+                from_cache = context.wm_was_cached();
             }
             ModuleKind::De => {
                 data.wm = context.get_wm();
@@ -551,7 +664,12 @@ impl Core {
             ModuleKind::Theme => {
                 let de = context.get_de();
                 data.de = de.clone();
-                data.theme = get_theme(de.as_deref());
+                let variant = de.as_deref().unwrap_or("").to_ascii_lowercase();
+                let (theme, cached) = context
+                    .cache
+                    .resolve("theme", &variant, || get_theme(de.as_deref()));
+                data.theme = theme;
+                from_cache = cached;
             }
             ModuleKind::Battery => {
                 let mode = BatteryDisplayMode::from_str(flags.battery_display.as_str())
@@ -579,7 +697,7 @@ impl Core {
             }
         }
 
-        data
+        (data, from_cache)
     }
 
     fn merge_data(target: &mut Data, update: Data) {
@@ -720,5 +838,141 @@ impl Core {
                 output.push_str(format!("${{c1}}{} ${{reset}}{}\n", label, "Unknown").as_str());
             }
         }
+    }
+}
+
+/// Prints the `--timing` table to stderr so stdout (including `--json`) stays
+/// clean for pipes and scripts.
+fn print_timings(timings: &[ModuleTiming], total: Duration) {
+    eprintln!("{:<16} {:>10} {:>7}", "Module", "Time (ms)", "Cached");
+    for timing in timings {
+        eprintln!(
+            "{:<16} {:>10.2} {:>7}",
+            timing.module,
+            timing.elapsed.as_secs_f64() * 1000.0,
+            if timing.cached { "yes" } else { "no" }
+        );
+    }
+    eprintln!("{:<16} {:>10.2}", "total", total.as_secs_f64() * 1000.0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cache::{CacheConfig, default_ttl_map};
+    use crate::config::settings::ModuleEntry;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_dir(label: &str) -> PathBuf {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!("infors_core_{label}_{unique}"))
+    }
+
+    fn layout_for(names: &[&str]) -> Vec<settings::LayoutItem> {
+        names
+            .iter()
+            .map(|name| {
+                settings::LayoutItem::Module(ModuleEntry {
+                    module_type: Some((*name).to_string()),
+                    ..Default::default()
+                })
+            })
+            .collect()
+    }
+
+    fn cache_config(dir: &Path) -> CacheConfig {
+        CacheConfig {
+            enabled: true,
+            refresh: false,
+            dir: Some(dir.to_path_buf()),
+            ttl_seconds: default_ttl_map(),
+        }
+    }
+
+    #[test]
+    fn json_is_byte_identical_cold_and_warm() {
+        let dir = temp_dir("json_identical");
+        let layout = layout_for(&["packages", "wm", "theme"]);
+
+        let mut cold = Core::new_with(settings::Flags::default(), layout.clone())
+            .with_cache(cache_config(&dir));
+        let cold_json = cold.get_json().unwrap();
+
+        let written: Vec<String> = fs::read_dir(&dir)
+            .map(|entries| {
+                entries
+                    .filter_map(Result::ok)
+                    .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        for name in &written {
+            assert!(
+                matches!(name.as_str(), "packages.json" | "wm.json" | "theme.json"),
+                "unexpected cache file: {name}"
+            );
+        }
+
+        let mut warm =
+            Core::new_with(settings::Flags::default(), layout).with_cache(cache_config(&dir));
+        let warm_json = warm.get_json().unwrap();
+
+        assert_eq!(cold_json, warm_json);
+        fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn json_shape_is_unchanged_by_timing() {
+        let dir = temp_dir("timing_json");
+        let mut core_ = Core::new_with(
+            settings::Flags::default(),
+            layout_for(&["distro", "kernel", "memory"]),
+        )
+        .with_cache(cache_config(&dir))
+        .with_timing(true);
+
+        let json = core_.get_json().unwrap();
+        assert!(json.trim_start().starts_with('{'));
+        assert!(json.contains("\"distro\""));
+        fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn dynamic_modules_never_write_cache_files() {
+        let dir = temp_dir("dynamic_modules");
+        let mut core_ = Core::new_with(
+            settings::Flags::default(),
+            layout_for(&["uptime", "memory", "disk", "song", "battery"]),
+        )
+        .with_cache(cache_config(&dir));
+
+        core_.get_json().unwrap();
+
+        for name in ["uptime", "memory", "disk", "song", "battery"] {
+            assert!(
+                !dir.join(format!("{name}.json")).exists(),
+                "{name} must never be cached"
+            );
+        }
+        fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn corrupt_cache_file_does_not_break_collection() {
+        let dir = temp_dir("corrupt_core");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("packages.json"), b"\x00\x01garbage").unwrap();
+
+        let mut core_ = Core::new_with(settings::Flags::default(), layout_for(&["packages"]))
+            .with_cache(cache_config(&dir));
+        let json = core_.get_json().unwrap();
+        assert!(json.contains("\"packages\""));
+
+        fs::remove_dir_all(dir).unwrap();
     }
 }

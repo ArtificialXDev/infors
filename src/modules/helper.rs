@@ -13,6 +13,10 @@ pub struct CliOverrides {
     pub no_color: bool,
     pub json: bool,
     pub modules: Option<Vec<String>>,
+    pub no_cache: bool,
+    pub refresh: bool,
+    pub cache_dir: Option<String>,
+    pub timing: bool,
 }
 
 impl CliOverrides {
@@ -113,6 +117,19 @@ pub fn handle_args(args: &mut std::env::Args) -> Result<CliOverrides, i32> {
             }
             "--json" => {
                 overrides.json = true;
+            }
+            "--timing" => {
+                overrides.timing = true;
+            }
+            "--no-cache" => {
+                overrides.no_cache = true;
+            }
+            "--refresh" => {
+                overrides.refresh = true;
+            }
+            "--cache-dir" => {
+                let val = expect_value(args, "--cache-dir")?;
+                overrides.cache_dir = Some(val);
             }
             "--no-color" | "--plain" => {
                 overrides.no_color = true;
@@ -262,6 +279,10 @@ const LONG_OPTIONS: &[&str] = &[
     "--no-config",
     "--donut",
     "--json",
+    "--timing",
+    "--no-cache",
+    "--refresh",
+    "--cache-dir",
     "--no-color",
     "--plain",
     "--modules",
@@ -326,6 +347,7 @@ fn print_completions(shell: &str) {
     }
 }
 
+#[allow(clippy::print_literal)]
 pub fn print_help() {
     println!(
         "{}",
@@ -344,6 +366,10 @@ OPTIONS:
       --no-config          Ignore config files and use built-in defaults
       --donut              Spin the ASCII logo as a 3D donut (Ctrl+C to exit)
       --json               Print collected system info as JSON and exit
+      --timing             Print per-module wall time to stderr
+      --no-cache           Disable the on-disk cache for this run
+      --refresh            Ignore cached values and rewrite the cache
+      --cache-dir <path>   Override the cache directory
       --no-color, --plain  Disable ANSI colors in the output
       --modules <list>     Build the layout from a module list (comma-separated)
       --list-modules       List every module name accepted in the layout
@@ -402,6 +428,8 @@ EXAMPLES:
   infors --only cpu,memory       🧩 Focus on specific modules temporarily
   infors --donut                 🍩 Spin the logo as a 3D donut
   infors --json                  🧾 Machine-readable output for scripts
+  infors --timing                ⏱️  Show per-module wall time on stderr
+  infors --refresh               🔄 Rebuild the on-disk cache
   infors --modules cpu,memory    🧩 Compose a layout on the fly
   infors --completions bash      🐚 Generate shell completions
   infors --list-options          📜 View all available configuration keys
@@ -416,6 +444,7 @@ For more, see the README or run `infors --list-options`.
     );
 }
 
+#[allow(clippy::print_literal)]
 pub fn list_options() {
     println!(
         "{}",
@@ -430,6 +459,7 @@ pub fn list_options() {
 
 🗂️  Sections inside config.jsonc:
   • 🖼️ flags — Display and formatting options
+  • 💽 cache — Optional on-disk cache for slow collectors
   • 🧱 modules — Output order and custom rows
 ──────────────────────────────────────────────
 🖼️ flags — Display and Formatting Options
@@ -505,6 +535,21 @@ pub fn list_options() {
  
   os_age_shorthand    = "full" | "tiny" | "seconds"
       Format for the OS install age module.
+
+──────────────────────────────────────────────
+💽 cache — On-Disk Cache
+──────────────────────────────────────────────
+  enabled             = true | false
+      Cache slow, static collectors. Dynamic data (disk, memory, uptime, song)
+      is never cached.
+
+  ttl_seconds.packages = <seconds>   Package counts (default 86400).
+  ttl_seconds.theme    = <seconds>   Desktop theme (default 3600).
+  ttl_seconds.wm       = <seconds>   Window manager (default 3600).
+      Set a collector's TTL to 0 to keep it live.
+
+  dir                 = "" | <path>
+      Cache directory. Empty uses the platform cache dir.
 
 ──────────────────────────────────────────────
 🖼 logo — ASCII Art Overrides

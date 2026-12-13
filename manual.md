@@ -16,6 +16,7 @@
     - [Configuration Overview](#configuration-overview)
     - [flags section](#flags-section)
     - [modules array](#modules-array)
+    - [Caching](#caching)
     - [Reloading Configs](#reloading-configs)
   - [Information Blocks](#information-blocks)
     - [ASCII Art Block](#ascii-art-block)
@@ -274,6 +275,24 @@ The `modules` array (also accepted as `layout`) governs ordering, headings, and 
 - Duplicate entries are allowed if you want to emphasize a field in multiple places.
 - Remove entries to hide a block entirely, or insert `"break"` for spacing.
 
+### Caching
+
+The `cache` section stores the slowest collectors on disk between runs. It is an optimization only: a missing, expired, unreadable or corrupt entry always falls back to collecting the value live.
+
+```jsonc
+"cache": {
+    "enabled": true,
+    "ttl_seconds": { "packages": 86400, "theme": 3600, "wm": 3600 },
+    "dir": ""
+}
+```
+
+- **enabled**: Master switch (default `true`). `--no-cache` disables it for a single run.
+- **ttl_seconds**: Per-collector lifetime in seconds. Only `packages`, `theme` and `wm` can be cached; setting a collector to `0` keeps it live.
+- **dir**: Cache directory override. Empty uses `$XDG_CACHE_HOME/infors` (`~/.cache/infors`) on Linux and `%LOCALAPPDATA%\infors\cache` on Windows.
+
+Dynamic values — disk usage, memory, uptime, now playing, battery state and CPU frequency — are never cached. Entries carry a schema tag and the collector name, writes are atomic (temp file plus rename), and a failed write is ignored, so a read-only or full filesystem simply runs without the cache. `--refresh` ignores existing entries and rewrites them. To clear the cache, delete the directory.
+
 ### Reloading Configs
 
 infors reads configuration at startup. When you update `config.jsonc`:
@@ -488,6 +507,10 @@ Combine with other tools:
   - `infors --list-options` — Print every config key with a short description.
   - `infors --list-modules` — List every module name usable in the layout.
   - `infors --json` — Print collected values as JSON and exit.
+  - `infors --timing` — Print per-module wall time (and cache hits) to stderr.
+  - `infors --no-cache` — Disable the on-disk cache for this run.
+  - `infors --refresh` — Ignore cached values and rewrite them.
+  - `infors --cache-dir <path>` — Use a custom cache directory.
   - `infors --completions bash|zsh|fish` — Print shell completions.
   - `infors --no-color | --plain` — Disable ANSI colors (also honors `NO_COLOR`).
 
@@ -576,6 +599,8 @@ When scripting, trim the `modules` array to only the collectors you need to redu
 ## Performance & Diagnostics
 
 infors is optimized for speed, but you can fine-tune it:
+- Run `infors --timing --only packages,theme,wm` to see exactly where time goes; a `yes` in the cache column means the value came from disk.
+- The on-disk cache (see [Caching](#caching)) removes most of the cost of package counting on repeat runs; `--refresh` rebuilds it after installing packages.
 - Disable heavy collectors (package counts, now playing) if you prefer bare minimum output.
 - Keep ASCII art short to reduce terminal scrollback.
 - Monitor configuration parse errors: infors prints descriptive messages for invalid JSONC syntax, including line numbers.

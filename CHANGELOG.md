@@ -4,6 +4,17 @@ All notable changes to infors are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Optional on-disk cache for the slow collectors (`packages`, `theme`, `wm`) with the `cache` config section
+  (`enabled`, `ttl_seconds`, `dir`) and the `--no-cache`, `--refresh` and `--cache-dir <path>` flags.
+  Dynamic values (disk, memory, uptime, song, battery, CPU frequency) are never cached; corrupt, truncated or
+  older-schema entries are ignored and rewritten, and writes are atomic.
+- `--timing` prints a stable per-module wall-time table (module, milliseconds, cache hit) to stderr, keeping
+  stdout clean for pipes and `--json`.
+
 ## [2.0.0] - 2026-12-12
 
 The biggest release so far: a modernized CLI, 20 new pluggable modules, machine-readable

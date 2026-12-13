@@ -1,3 +1,4 @@
+mod cache;
 mod config;
 mod core;
 mod modules;
@@ -99,7 +100,16 @@ fn main() {
     apply_layout_overrides(&mut layout, &overrides);
 
     let logo_config = config.logo.clone().unwrap_or_default();
-    let mut core = Core::new_with(flags, layout).with_logo(logo_config.clone());
+    let cache_config = cache::CacheConfig::from_config(
+        &config.cache,
+        overrides.no_cache,
+        overrides.refresh,
+        overrides.cache_dir.as_deref(),
+    );
+    let mut core = Core::new_with(flags, layout)
+        .with_logo(logo_config.clone())
+        .with_cache(cache_config)
+        .with_timing(overrides.timing);
 
     if overrides.donut {
         let (ascii, colors) = core.get_ascii_and_colors();

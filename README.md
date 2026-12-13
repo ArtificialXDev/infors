@@ -34,6 +34,7 @@ Head over to the [issues](https://github.com/Unanimous-Inc/infors/issues)!
     - [flags section](#flags-section)
     - [modules array](#modules-array)
     - [How to Edit](#how-to-edit)
+  - [💽 Caching](#-caching)
   - [🎯 Roadmap](#-roadmap)
   - [🤝 Contributing](#-contributing)
   - [☕ Support infors](#-support-infors)
@@ -63,6 +64,7 @@ Head over to the [issues](https://github.com/Unanimous-Inc/infors/issues)!
 - 🧵 Accepts piped ASCII input — use `fortune | cowsay | infors` for dynamic text logos
 - 🍩 `--donut` easter egg: spin your ASCII logo as a 3D donut in the terminal
 - 🧾 `--json` output, shell completions, and a JSON Schema for editor autocomplete
+- 💽 Optional on-disk cache for slow collectors (`--no-cache`, `--refresh`, `--cache-dir`) plus `--timing` per-module profiling
 - 🧩 20+ extra modules: swap, local IP, timezone, BIOS, boot mode, virtualization, GPU driver, battery time and more
 
 
@@ -326,6 +328,37 @@ Need a temporary tweak for screenshots or testing? infors now mirrors most `flag
 - Boolean toggles come in pairs—use `--cpu-speed` / `--no-cpu-speed`, `--shell-path` / `--no-shell-path`, `--memory-percent` / `--no-memory-percent`, etc., for quick on/off control of individual fields.
 
 Run `infors --help` to see the complete list of overrides.
+
+## 💽 Caching
+
+infors can cache the few collectors that are slow but rarely change, so repeat runs are faster:
+
+| Collector  | Default TTL | Cached value                    |
+| ---------- | ----------- | ------------------------------- |
+| `packages` | 86400 s     | The final package summary        |
+| `theme`    | 3600 s      | The desktop theme summary        |
+| `wm`       | 3600 s      | The window manager name          |
+
+Everything else is collected live on every run. Disk usage, memory, uptime, the now-playing song, battery state and CPU frequency are **never** cached.
+
+The cache lives in `$XDG_CACHE_HOME/infors` (usually `~/.cache/infors`) on Linux and `%LOCALAPPDATA%\infors\cache` on Windows. Tune it in `config.jsonc`:
+
+```jsonc
+"cache": {
+    "enabled": true,
+    "ttl_seconds": { "packages": 86400, "theme": 3600, "wm": 3600 },
+    "dir": ""
+}
+```
+
+- `--no-cache` disables the cache for one run.
+- `--refresh` ignores existing entries and rewrites them.
+- `--cache-dir <path>` uses a different directory.
+- `--timing` prints a per-module table (module, milliseconds, cache hit) to stderr, so `infors --json --timing > info.json` keeps stdout clean.
+
+Entries are versioned with a schema tag and the collector name. Corrupt, truncated or older-schema files are ignored and rewritten, writes use a temp file plus an atomic rename, and a failed write (read-only or full filesystem) is silently skipped. Cache keys include the flags that shaped the value (such as `package_managers`), so changing them never returns a stale entry, and `--json` output is byte-identical whether the cache is warm or cold.
+
+To clear it, delete the directory: `rm -rf ~/.cache/infors` (or the path in `cache.dir`).
 
 ## 🎯 Roadmap
 

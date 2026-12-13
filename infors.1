@@ -72,6 +72,31 @@ Ignore files and run with built\-in defaults.
 .PD
 Print collected system information as JSON and exit.
 .IP \[bu] 2
+\f[CR]\-\-timing\f[R]
+.PD 0
+.P
+.PD
+Print per\-module wall time and whether the value came from the cache to
+standard error; standard output stays clean.
+.IP \[bu] 2
+\f[CR]\-\-no\-cache\f[R]
+.PD 0
+.P
+.PD
+Disable the on\-disk cache for this run.
+.IP \[bu] 2
+\f[CR]\-\-refresh\f[R]
+.PD 0
+.P
+.PD
+Ignore cached values, collect everything live, and rewrite the cache.
+.IP \[bu] 2
+\f[CR]\-\-cache\-dir <PATH>\f[R]
+.PD 0
+.P
+.PD
+Use a custom cache directory instead of the platform default.
+.IP \[bu] 2
 \f[CR]\-\-no\-color\f[R], \f[CR]\-\-plain\f[R]
 .PD 0
 .P
@@ -277,9 +302,18 @@ infors takes piped input and displays it as an ASCII logo.
 \f[B]XDG_CONFIG_HOME\f[R]: Specifies the base directory for
 user\-specific configuration files.
 Defaults to \f[CR]\[ti]/.config\f[R] if not set.
+.IP \[bu] 2
+\f[B]XDG_CACHE_HOME\f[R]: Base directory for the on\-disk collector
+cache.
+Defaults to \f[CR]\[ti]/.cache\f[R] if not set; the cache lives in its
+\f[CR]infors\f[R] subdirectory.
+On Windows it is \f[CR]%LOCALAPPDATA%\\infors\\cache\f[R].
 .SS FILE
 .IP \[bu] 2
 \f[CR]\[ti]/.config/infors/config.jsonc\f[R]
+.IP \[bu] 2
+\f[CR]\[ti]/.cache/infors/\f[R] (cache; delete it to clear, or honor
+\f[CR]cache.dir\f[R] / \f[CR]\-\-cache\-dir\f[R])
 .SS WIKI
 Please report bugs or feature requests at:
 .PD 0
