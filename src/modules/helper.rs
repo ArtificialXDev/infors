@@ -151,7 +151,7 @@ pub fn handle_args<I: Iterator<Item = String>>(mut args: I) -> Result<CliOverrid
                 overrides.no_color = true;
             }
             "--theme" => {
-                let val = expect_value(args, "--theme")?;
+                let val = expect_value(&mut args, "--theme")?;
                 overrides.theme = Some(val);
             }
             "--no-theme" => {
@@ -289,6 +289,7 @@ pub fn handle_args<I: Iterator<Item = String>>(mut args: I) -> Result<CliOverrid
 /// Flags that consume the following argument as their value.
 const VALUE_FLAGS: &[&str] = &[
     "--completions",
+    "--theme",
     "--config",
     "--modules",
     "--only",
@@ -358,7 +359,11 @@ fn merge_overrides(base: &mut CliOverrides, extra: CliOverrides) {
     if extra.modules.is_some() {
         base.modules = extra.modules;
     }
+    if extra.theme.is_some() {
+        base.theme = extra.theme;
+    }
     base.donut |= extra.donut;
+    base.no_theme |= extra.no_theme;
     base.json |= extra.json;
     base.no_color |= extra.no_color;
 }
@@ -823,6 +828,18 @@ mod tests {
             "cpu,memory",
         ]);
         assert_eq!(overrides.err(), Some(0));
+    }
+
+    #[test]
+    fn theme_flags_after_config_still_reach_the_command() {
+        assert_eq!(
+            parse(&["config", "show", "--no-config", "--theme", "nord"]).err(),
+            Some(0)
+        );
+        assert_eq!(
+            parse(&["--theme", "nord", "config", "show", "--no-config"]).err(),
+            Some(0)
+        );
     }
 
     #[test]

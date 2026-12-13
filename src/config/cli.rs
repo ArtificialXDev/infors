@@ -418,11 +418,16 @@ fn effective_config(
     command: &ConfigCommand,
     overrides: &CliOverrides,
 ) -> Result<(Config, String), String> {
-    let mut config = if command.use_defaults {
-        super::default_config()
-    } else {
-        super::load_config_at(command.config_path.as_deref())?
-    };
+    // A missing default config is not an error here: a fresh install runs on
+    // the built-in defaults, and `show` should display exactly that. An
+    // explicit `--config` path that does not exist still fails loudly.
+    let active_path = active_config_path(command.config_path.as_deref());
+    let mut config =
+        if command.use_defaults || (command.config_path.is_none() && !active_path.exists()) {
+            super::default_config()
+        } else {
+            super::load_config_at(command.config_path.as_deref())?
+        };
 
     if config.layout.is_empty() {
         config.layout = super::default_layout();
@@ -432,6 +437,13 @@ fn effective_config(
     }
     if config.schema.is_none() {
         config.schema = Some(super::SCHEMA_URL.to_string());
+    }
+    if overrides.no_theme {
+        config.theme = Some(crate::modules::theme::DEFAULT_THEME_NAME.to_string());
+    } else if let Some(theme) = &overrides.theme {
+        config.theme = Some(theme.clone());
+    } else if config.theme.is_none() {
+        config.theme = Some(crate::modules::theme::DEFAULT_THEME_NAME.to_string());
     }
 
     let mut flags = config.flags.clone();
@@ -453,12 +465,10 @@ fn effective_config(
     crate::apply_layout_overrides(&mut layout, overrides);
     config.layout = layout;
 
-    let source = if command.use_defaults {
+    let source = if command.use_defaults || !active_path.exists() {
         "built-in defaults".to_string()
     } else {
-        active_config_path(command.config_path.as_deref())
-            .display()
-            .to_string()
+        active_path.display().to_string()
     };
 
     Ok((config, source))
@@ -679,6 +689,33 @@ mod tests {
         assert!(rendered.contains("\"modules\""));
         assert!(rendered.contains("\"memory_unit\": \"mib\""));
         assert!(!rendered.contains(": null"));
+    }
+
+    #[test]
+    fn effective_config_resolves_the_theme() {
+        let command = parse(&args(&["show"]), None, true)
+            .expect("ok")
+            .expect("action");
+
+        let (config, _) = effective_config(&command, &CliOverrides::default()).expect("ok");
+        assert_eq!(
+            config.theme.as_deref(),
+            Some(crate::modules::theme::DEFAULT_THEME_NAME)
+        );
+
+        let mut overrides = CliOverrides {
+            theme: Some("nord".to_string()),
+            ..CliOverrides::default()
+        };
+        let (config, _) = effective_config(&command, &overrides).expect("ok");
+        assert_eq!(config.theme.as_deref(), Some("nord"));
+
+        overrides.no_theme = true;
+        let (config, _) = effective_config(&command, &overrides).expect("ok");
+        assert_eq!(
+            config.theme.as_deref(),
+            Some(crate::modules::theme::DEFAULT_THEME_NAME)
+        );
     }
 
     #[test]

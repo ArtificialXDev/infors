@@ -12,7 +12,7 @@ use serde_json::Value;
 use serde_json::map::Map;
 
 /// Keys accepted at the root of the config file.
-pub const ROOT_KEYS: &[&str] = &["$schema", "logo", "flags", "modules", "layout"];
+pub const ROOT_KEYS: &[&str] = &["$schema", "theme", "logo", "flags", "modules", "layout"];
 
 /// Keys accepted inside the `flags` object.
 pub const FLAGS_KEYS: &[&str] = &[
@@ -591,6 +591,33 @@ pub fn hint_for(message: &str) -> &'static str {
 mod tests {
     use super::*;
     use crate::config::settings::Flags;
+
+    #[test]
+    fn root_key_list_matches_struct_fields() {
+        let value = serde_json::to_value(crate::config::default_config()).expect("serialize");
+        let Value::Object(map) = value else {
+            panic!("config must serialize to an object");
+        };
+        let mut fields: Vec<&str> = map.keys().map(String::as_str).collect();
+        // `layout` is accepted as an alias but serialized as `modules`.
+        let mut known: Vec<&str> = ROOT_KEYS
+            .iter()
+            .copied()
+            .filter(|key| *key != "layout")
+            .collect();
+        fields.sort_unstable();
+        known.sort_unstable();
+        assert_eq!(fields, known);
+    }
+
+    #[test]
+    fn bundled_default_config_is_warning_free() {
+        let outcome = check(crate::config::defaults::DEFAULT_CONFIG);
+        match outcome {
+            CheckOutcome::Ok { warnings, .. } => assert!(warnings.is_empty(), "{warnings:?}"),
+            other => panic!("bundled config must parse, got {other:?}"),
+        }
+    }
 
     #[test]
     fn flags_key_list_matches_struct_fields() {
