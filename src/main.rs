@@ -73,6 +73,21 @@ fn main() {
         }
     };
 
+    let resolved_theme = match modules::theme::resolve(
+        overrides.theme.as_deref(),
+        config.theme.as_deref(),
+        overrides.no_theme,
+    ) {
+        Ok(resolved) => resolved,
+        Err(err) => {
+            eprintln!("❌ {err}");
+            std::process::exit(1);
+        }
+    };
+    if let Some(warning) = resolved_theme.warning.as_deref() {
+        eprintln!("⚠️ {warning}");
+    }
+
     let mut flags = config.flags.clone();
     let mut layout = if config.layout.is_empty() {
         config::default_layout()
@@ -109,7 +124,8 @@ fn main() {
     let mut core = Core::new_with(flags, layout)
         .with_logo(logo_config.clone())
         .with_cache(cache_config)
-        .with_timing(overrides.timing);
+        .with_timing(overrides.timing)
+        .with_theme(resolved_theme.theme);
 
     if overrides.donut {
         let (ascii, colors) = core.get_ascii_and_colors();
@@ -119,6 +135,15 @@ fn main() {
             pipe_input.as_str()
         };
         modules::donut::run(logo, &colors, !overrides.no_color);
+        // The donut only paints in an interactive, color-enabled session; a piped
+        // or NO_COLOR run prints a single plain frame, so it gets no reset byte.
+        if !overrides.no_color
+            && std::env::var_os("NO_COLOR").is_none()
+            && io::stdout().is_terminal()
+            && resolved_theme.theme.palette.is_some()
+        {
+            print!("\x1b[0m");
+        }
         return;
     }
 
@@ -159,6 +184,12 @@ fn main() {
             .collect::<Vec<_>>(),
         &logo_config.padding,
     );
+
+    // Themed values end each line with a foreground color, so hand the
+    // terminal back its defaults before the shell prints its prompt.
+    if !no_color && resolved_theme.theme.palette.is_some() {
+        print!("\x1b[0m");
+    }
 }
 
 /// Prints the ASCII art block and info lines side-by-side.

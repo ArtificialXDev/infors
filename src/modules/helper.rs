@@ -11,6 +11,8 @@ pub struct CliOverrides {
     pub use_defaults: bool,
     pub donut: bool,
     pub no_color: bool,
+    pub theme: Option<String>,
+    pub no_theme: bool,
     pub json: bool,
     pub modules: Option<Vec<String>>,
     pub no_cache: bool,
@@ -133,6 +135,20 @@ pub fn handle_args(args: &mut std::env::Args) -> Result<CliOverrides, i32> {
             }
             "--no-color" | "--plain" => {
                 overrides.no_color = true;
+            }
+            "--theme" => {
+                let val = expect_value(args, "--theme")?;
+                overrides.theme = Some(val);
+            }
+            "--no-theme" => {
+                overrides.no_theme = true;
+            }
+            "--list-themes" => {
+                let no_color = overrides.no_color
+                    || std::env::var_os("NO_COLOR").is_some()
+                    || std::env::args().any(|arg| arg == "--no-color" || arg == "--plain");
+                print!("{}", crate::modules::theme::list_themes(!no_color));
+                return Err(0);
             }
             "--modules" => {
                 let val = expect_value(args, "--modules")?;
@@ -285,6 +301,9 @@ const LONG_OPTIONS: &[&str] = &[
     "--cache-dir",
     "--no-color",
     "--plain",
+    "--theme",
+    "--list-themes",
+    "--no-theme",
     "--modules",
     "--only",
     "--hide",
@@ -371,6 +390,9 @@ OPTIONS:
       --refresh            Ignore cached values and rewrite the cache
       --cache-dir <path>   Override the cache directory
       --no-color, --plain  Disable ANSI colors in the output
+      --theme <name>       Use a bundled color theme (see --list-themes)
+      --list-themes        List bundled themes with a preview line and exit
+      --no-theme           Ignore config/CLI themes and use the built-in default
       --modules <list>     Build the layout from a module list (comma-separated)
       --list-modules       List every module name accepted in the layout
       --completions <sh>   Print shell completions (bash, zsh, fish)
@@ -424,6 +446,8 @@ EXAMPLES:
   infors --init                  🔧 Create the default config file
   infors --ascii_distro arch     🎨 Use Arch logo manually
   infors --ascii_colors 2,7,3    🌈 Use custom colors
+  infors --theme nord            🎨 Apply the Nord color theme
+  infors --list-themes           🖌️  Preview every bundled theme
   infors --packages tiny         📦 Compact package summary for screenshots
   infors --only cpu,memory       🧩 Focus on specific modules temporarily
   infors --donut                 🍩 Spin the logo as a 3D donut
@@ -469,6 +493,7 @@ pub fn list_options() {
   
   ascii_colors        = "distro" | <list>
       Color palette for ASCII art. "distro" uses default, or provide a comma-separated list (e.g., "1,2,3,4").
+      An explicit list wins over the theme's ASCII slots.
   
   custom_ascii_path   = "" | <path>
       Path to a custom ASCII art file. Empty for default.

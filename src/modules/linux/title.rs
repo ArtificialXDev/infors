@@ -23,19 +23,19 @@ fn get_user() -> String {
         }
     }
 
-    if let Ok(out) = Command::new("id").arg("-un").output() {
-        if out.status.success() {
-            let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if !s.is_empty() {
-                return s;
-            }
+    if let Ok(out) = Command::new("id").arg("-un").output()
+        && out.status.success()
+    {
+        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if !s.is_empty() {
+            return s;
         }
     }
 
-    if let Ok(home) = env::var("HOME") {
-        if let Some(name) = home.rsplit('/').find(|s| !s.is_empty()) {
-            return name.to_string();
-        }
+    if let Ok(home) = env::var("HOME")
+        && let Some(name) = home.rsplit('/').find(|s| !s.is_empty())
+    {
+        return name.to_string();
     }
 
     // 4. Worst-case
@@ -43,14 +43,13 @@ fn get_user() -> String {
 }
 
 fn get_hostname(fqdn: bool) -> String {
-    if fqdn {
-        if let Ok(out) = Command::new("hostname").arg("-f").output() {
-            if out.status.success() {
-                let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-                if !s.is_empty() {
-                    return s;
-                }
-            }
+    if fqdn
+        && let Ok(out) = Command::new("hostname").arg("-f").output()
+        && out.status.success()
+    {
+        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if !s.is_empty() {
+            return s;
         }
     }
 
@@ -61,12 +60,12 @@ fn get_hostname(fqdn: bool) -> String {
         }
     }
 
-    if let Ok(out) = Command::new("hostname").output() {
-        if out.status.success() {
-            let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if !s.is_empty() {
-                return s;
-            }
+    if let Ok(out) = Command::new("hostname").output()
+        && out.status.success()
+    {
+        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if !s.is_empty() {
+            return s;
         }
     }
 

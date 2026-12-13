@@ -7,78 +7,78 @@ pub fn get_packages(shorthand: PackageShorthand) -> Option<String> {
     let mut managers = vec![];
     let mut manager_string = vec![];
 
-    if is_installed("dpkg") {
-        if let Some(count) = count_dpkg_packages() {
-            packages += count;
-            managers.push(format!("{} ({})", count, "dpkg"));
-            manager_string.push("dpkg");
-        }
+    if is_installed("dpkg")
+        && let Some(count) = count_dpkg_packages()
+    {
+        packages += count;
+        managers.push(format!("{} ({})", count, "dpkg"));
+        manager_string.push("dpkg");
     }
 
-    if is_installed("pacman") {
-        if let Some(count) = count_pacman_packages() {
-            packages += count;
-            managers.push(format!("{} ({})", count, "pacman"));
-            manager_string.push("pacman");
-        }
+    if is_installed("pacman")
+        && let Some(count) = count_pacman_packages()
+    {
+        packages += count;
+        managers.push(format!("{} ({})", count, "pacman"));
+        manager_string.push("pacman");
     }
 
-    if is_installed("rpm") {
-        if let Some(count) = count_via_shell("rpm -qa | wc -l") {
-            packages += count;
-            managers.push(format!("{} ({})", count, "rpm"));
-            manager_string.push("rpm");
-        }
+    if is_installed("rpm")
+        && let Some(count) = count_via_shell("rpm -qa | wc -l")
+    {
+        packages += count;
+        managers.push(format!("{} ({})", count, "rpm"));
+        manager_string.push("rpm");
     }
 
-    if is_installed("flatpak") {
-        if let Some(count) = count_via_shell("flatpak list --app --columns=application | wc -l") {
-            packages += count;
-            managers.push(format!("{} ({})", count, "flatpak"));
-            manager_string.push("flatpak");
-        }
+    if is_installed("flatpak")
+        && let Some(count) = count_via_shell("flatpak list --app --columns=application | wc -l")
+    {
+        packages += count;
+        managers.push(format!("{} ({})", count, "flatpak"));
+        manager_string.push("flatpak");
     }
 
-    if is_installed("snap") && is_snapd_running() {
-        if let Some(count) = count_via_shell("snap list | tail -n +2 | wc -l") {
-            packages += count;
-            managers.push(format!("{} ({})", count, "snap"));
-            manager_string.push("snap");
-        }
+    if is_installed("snap")
+        && is_snapd_running()
+        && let Some(count) = count_via_shell("snap list | tail -n +2 | wc -l")
+    {
+        packages += count;
+        managers.push(format!("{} ({})", count, "snap"));
+        manager_string.push("snap");
     }
 
-    if is_installed("apk") {
-        if let Some(count) = count_lines_with_prefix("/lib/apk/db/installed", "P:") {
-            packages += count;
-            managers.push(format!("{} ({})", count, "apk"));
-            manager_string.push("apk");
-        }
+    if is_installed("apk")
+        && let Some(count) = count_lines_with_prefix("/lib/apk/db/installed", "P:")
+    {
+        packages += count;
+        managers.push(format!("{} ({})", count, "apk"));
+        manager_string.push("apk");
     }
 
-    if is_installed("emerge") {
-        if let Some(count) =
+    if is_installed("emerge")
+        && let Some(count) =
             count_via_shell("find /var/db/pkg -mindepth 2 -maxdepth 2 -type d | wc -l")
-        {
-            packages += count;
-            managers.push(format!("{} ({})", count, "emerge"));
-            manager_string.push("emerge");
-        }
+    {
+        packages += count;
+        managers.push(format!("{} ({})", count, "emerge"));
+        manager_string.push("emerge");
     }
 
-    if is_installed("xbps-query") {
-        if let Some(count) = count_via_shell("xbps-query -l | wc -l") {
-            packages += count;
-            managers.push(format!("{} ({})", count, "xbps"));
-            manager_string.push("xbps");
-        }
+    if is_installed("xbps-query")
+        && let Some(count) = count_via_shell("xbps-query -l | wc -l")
+    {
+        packages += count;
+        managers.push(format!("{} ({})", count, "xbps"));
+        manager_string.push("xbps");
     }
 
-    if is_installed("eopkg") {
-        if let Some(count) = count_via_shell("eopkg list-installed | tail -n +4 | wc -l") {
-            packages += count;
-            managers.push(format!("{} ({})", count, "eopkg"));
-            manager_string.push("eopkg");
-        }
+    if is_installed("eopkg")
+        && let Some(count) = count_via_shell("eopkg list-installed | tail -n +4 | wc -l")
+    {
+        packages += count;
+        managers.push(format!("{} ({})", count, "eopkg"));
+        manager_string.push("eopkg");
     }
 
     if packages == 0 {
@@ -148,7 +148,6 @@ fn count_via_shell(command: &str) -> Option<u64> {
     }
     let stdout = String::from_utf8_lossy(&output.stdout);
     stdout
-        .trim()
         .split_whitespace()
         .last()
         .and_then(|s| s.parse::<u64>().ok())

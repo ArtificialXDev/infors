@@ -15,10 +15,6 @@ pub fn get_gpus() -> Vec<String> {
     }
 
     entries
-        .into_iter()
-        .enumerate()
-        .map(|(_, info)| format!("{info}"))
-        .collect()
 }
 
 fn collect_from_sysfs() -> Vec<String> {
@@ -209,14 +205,14 @@ struct PciDatabase {
 static PCI_DB: Lazy<Option<PciDatabase>> = Lazy::new(load_pci_database);
 
 fn pci_database() -> &'static Option<PciDatabase> {
-    &*PCI_DB
+    &PCI_DB
 }
 
 fn load_pci_database() -> Option<PciDatabase> {
-    if let Ok(custom) = std::env::var("INFORS_PCI_IDS") {
-        if let Ok(contents) = fs::read_to_string(&custom) {
-            return Some(parse_pci_ids(&contents));
-        }
+    if let Ok(custom) = std::env::var("INFORS_PCI_IDS")
+        && let Ok(contents) = fs::read_to_string(&custom)
+    {
+        return Some(parse_pci_ids(&contents));
     }
 
     for candidate in ["/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids"] {

@@ -20,6 +20,7 @@ Head over to the [issues](https://github.com/Unanimous-Inc/infors/issues)!
   - [📚 Table of Contents](#-table-of-contents)
   - [📸 Screenshots](#-screenshots)
   - [🚀 Features](#-features)
+  - [🎨 Themes](#-themes)
   - [▨ Packaging Status](#-packaging-status)
   - [📦 Installation](#-installation)
     - [Install on Arch Linux (via AUR)](#install-on-arch-linux-via-aur)
@@ -60,6 +61,7 @@ Head over to the [issues](https://github.com/Unanimous-Inc/infors/issues)!
 - 📦 Detects installed packages, shell, GPU, DE/WM, and more
 - 🖼️ Custom ASCII art support and override via config
 - 🎨 Supports theme-based color profiles (`ascii_colors=distro`, etc.)
+- 🎨 Nine bundled color themes via `--theme <name>` and `--list-themes` — labels, values, and the logo recolor together
 - 🔌 Single JSONC config: `~/.config/infors/config.jsonc`
 - 🧵 Accepts piped ASCII input — use `fortune | cowsay | infors` for dynamic text logos
 - 🍩 `--donut` easter egg: spin your ASCII logo as a 3D donut in the terminal
@@ -68,6 +70,42 @@ Head over to the [issues](https://github.com/Unanimous-Inc/infors/issues)!
 - 🧩 20+ extra modules: swap, local IP, timezone, BIOS, boot mode, virtualization, GPU driver, battery time and more
 
 
+
+## 🎨 Themes
+
+infors ships nine color themes that recolor labels, values, separators, and the ASCII logo
+together, so a whole layout can match your desktop instead of only the logo palette.
+
+```bash
+infors --list-themes           # preview every theme with a swatch line
+infors --theme nord            # use a theme for this run
+infors --no-theme              # ignore config/CLI themes, use the built-in default
+```
+
+Bundled themes: `default`, `catppuccin-mocha`, `catppuccin-latte`, `gruvbox-dark`, `nord`,
+`tokyo-night`, `dracula`, `solarized-dark`, `monochrome`.
+
+Set a theme permanently with the top-level `theme` key in `config.jsonc`:
+
+```jsonc
+{
+    "theme": "catppuccin-mocha",
+    "flags": { "ascii_colors": "distro" }
+}
+```
+
+Order of precedence, highest first: `--no-theme`, `--theme <name>`, the config `theme` key, then
+`default`. `default` is exactly the pre-theme behavior — terminal colors from the distro palette.
+
+A theme supplies the ASCII palette only while `ascii_colors` stays `distro`. Any explicit
+`ascii_colors` value (a distro name or a list such as `"1,2,3,4"`) still wins for the logo, while
+labels and values follow the theme. `NO_COLOR`, `--no-color`, and `--plain` strip all theme colors
+exactly as they did before, and `--json` output is unaffected.
+
+Custom layouts can use the theme roles directly: `${title}`, `${label}`, `${value}`, `${accent}`,
+`${key}`, `${separator}`, `${error}`, and `${warn}`.
+
+---
 
 ## ▨ Packaging Status
 

@@ -12,10 +12,10 @@ pub fn get_distro(format: DistroDisplay) -> String {
     ];
 
     for path in release_files {
-        if Path::new(path).exists() {
-            if let Ok(contents) = fs::read_to_string(path) {
-                return parse_distro_info(&contents, format);
-            }
+        if Path::new(path).exists()
+            && let Ok(contents) = fs::read_to_string(path)
+        {
+            return parse_distro_info(&contents, format);
         }
     }
 
@@ -31,20 +31,21 @@ fn parse_distro_info(contents: &str, format: DistroDisplay) -> String {
 
     for line in contents.lines() {
         let line = line.trim();
-        if line.starts_with("NAME=") {
-            name = Some(trim_quotes(&line[5..]));
-        } else if line.starts_with("VERSION_ID=") {
-            version = Some(trim_quotes(&line[11..]));
-        } else if line.starts_with("PRETTY_NAME=") {
-            pretty = Some(trim_quotes(&line[12..]));
-        } else if line.starts_with("DISTRIB_DESCRIPTION=") {
-            description = Some(trim_quotes(&line[21..]));
-        } else if line.starts_with("VERSION_CODENAME=") {
-            codename = Some(trim_quotes(&line[17..]));
-        } else if line.starts_with("UBUNTU_CODENAME=") {
-            codename = Some(trim_quotes(&line[17..]));
-        } else if line.starts_with("TAILS_PRODUCT_NAME=") {
-            name = Some(trim_quotes(&line[20..]));
+        if let Some(rest) = line.strip_prefix("NAME=") {
+            name = Some(trim_quotes(rest));
+        } else if let Some(rest) = line.strip_prefix("VERSION_ID=") {
+            version = Some(trim_quotes(rest));
+        } else if let Some(rest) = line.strip_prefix("PRETTY_NAME=") {
+            pretty = Some(trim_quotes(rest));
+        } else if let Some(rest) = line.strip_prefix("DISTRIB_DESCRIPTION=") {
+            description = Some(trim_quotes(rest));
+        } else if let Some(rest) = line
+            .strip_prefix("VERSION_CODENAME=")
+            .or_else(|| line.strip_prefix("UBUNTU_CODENAME="))
+        {
+            codename = Some(trim_quotes(rest));
+        } else if let Some(rest) = line.strip_prefix("TAILS_PRODUCT_NAME=") {
+            name = Some(trim_quotes(rest));
         }
     }
 

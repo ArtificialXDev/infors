@@ -30,10 +30,10 @@ type Window = c_ulong;
 
 pub fn get_resolution(refresh_rate: bool) -> Option<String> {
     // X11 path
-    if env::var("DISPLAY").is_ok() {
-        if let Some(res) = try_x11(refresh_rate) {
-            return Some(res);
-        }
+    if env::var("DISPLAY").is_ok()
+        && let Some(res) = try_x11(refresh_rate)
+    {
+        return Some(res);
     }
 
     // DRM/KMS path

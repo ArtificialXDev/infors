@@ -23,14 +23,13 @@ pub fn get_os_age(shorthand: OsAgeShorthand) -> Option<String> {
 /// 2) Fallback to `stat -c %W /` (Linux) which returns birth time or 0/-1 if unknown
 fn read_install_epoch_seconds() -> Option<u64> {
     // Try std first (portable when supported)
-    if let Ok(md) = fs::metadata("/") {
-        if let Ok(created) = md.created() {
-            if let Ok(dur) = created.duration_since(UNIX_EPOCH) {
-                let secs = dur.as_secs();
-                if secs > 0 {
-                    return Some(secs);
-                }
-            }
+    if let Ok(md) = fs::metadata("/")
+        && let Ok(created) = md.created()
+        && let Ok(dur) = created.duration_since(UNIX_EPOCH)
+    {
+        let secs = dur.as_secs();
+        if secs > 0 {
+            return Some(secs);
         }
     }
 
@@ -48,10 +47,10 @@ fn read_install_epoch_seconds() -> Option<u64> {
     }
 
     // Handle potential negative parse safely
-    if let Ok(v) = s.parse::<i64>() {
-        if v > 0 {
-            return Some(v as u64);
-        }
+    if let Ok(v) = s.parse::<i64>()
+        && v > 0
+    {
+        return Some(v as u64);
     }
 
     None

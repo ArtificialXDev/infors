@@ -14,6 +14,10 @@ All notable changes to infors are documented here. The format follows
   older-schema entries are ignored and rewritten, and writes are atomic.
 - `--timing` prints a stable per-module wall-time table (module, milliseconds, cache hit) to stderr, keeping
   stdout clean for pipes and `--json`.
+- Bundled color themes: `default`, `catppuccin-mocha`, `catppuccin-latte`, `gruvbox-dark`, `nord`,
+  `tokyo-night`, `dracula`, `solarized-dark`, and `monochrome`. Select one with `--theme <name>` or
+  the top-level `theme` config key; `--list-themes` previews them and `--no-theme` forces the default.
+  Themes recolor labels, values, and the ASCII palette, while an explicit `ascii_colors` value still wins.
 
 ## [2.0.0] - 2026-12-12
 
