@@ -5,4 +5,5 @@ target
 /.vscode
 .vscode
 /.idea
-.idea/lcov.info
+.idea
+/lcov.info
