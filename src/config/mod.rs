@@ -167,7 +167,7 @@ fn delete_config_file(file_name: &str) -> std::io::Result<()> {
 /// If `XDG_CONFIG_HOME` is not set, the function will return a path in the current directory.
 ///
 /// The returned path will have the "infors" directory as its parent, and the given `name` as its file name.
-fn config_file(name: &str) -> PathBuf {
+pub(crate) fn config_file(name: &str) -> PathBuf {
     config_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join("infors")

@@ -37,6 +37,13 @@ All notable changes to infors are documented here. The format follows
   `tokyo-night`, `dracula`, `solarized-dark`, and `monochrome`. Select one with `--theme <name>` or
   the top-level `theme` config key; `--list-themes` previews them and `--no-theme` forces the default.
   Themes recolor labels, values, and the ASCII palette, while an explicit `ascii_colors` value still wins.
+- User-defined themes: every `*.jsonc` file in `$XDG_CONFIG_HOME/infors/themes`
+  (`%APPDATA%\infors\themes` on Windows) becomes a palette for `--theme` and the `theme` config key,
+  with the same `name`, `description` and `palette` fields as the bundled themes. A user file shadows
+  a bundled theme of the same name; missing colors fall back to the default palette with one warning;
+  unreadable, non-UTF-8 or wrongly typed files are reported with the file name, field and expected
+  type and are skipped instead of aborting the run. `--list-themes` now marks every theme `bundled`
+  or `user`, and `assets/example-theme.jsonc` documents the format.
 - `infors config` subcommands: `path` (with `--shell`), `init` (`--force`), `check`, `edit`, `show`, `schema`.
 - `infors config check` reports parse errors as `file:line:column` with the offending key and a hint; unknown keys and modules are non-fatal warnings with "did you mean" suggestions.
 - `infors config show` prints the effective configuration (defaults + file + CLI flags) as JSONC.

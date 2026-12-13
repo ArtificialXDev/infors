@@ -178,7 +178,14 @@ pub fn handle_args<I: Iterator<Item = String>>(mut args: I) -> Result<CliOverrid
                 let no_color = overrides.no_color
                     || std::env::var_os("NO_COLOR").is_some()
                     || std::env::args().any(|arg| arg == "--no-color" || arg == "--plain");
-                print!("{}", crate::modules::theme::list_themes(!no_color));
+                let user_themes = crate::modules::theme::load_user_themes();
+                for warning in user_themes.warnings() {
+                    eprintln!("⚠️ {warning}");
+                }
+                print!(
+                    "{}",
+                    crate::modules::theme::list_themes(!no_color, &user_themes)
+                );
                 return Err(0);
             }
             "--modules" => {
@@ -547,8 +554,8 @@ OPTIONS:
       --refresh            Ignore cached values and rewrite the cache
       --cache-dir <path>   Override the cache directory
       --no-color, --plain  Disable ANSI colors in the output
-      --theme <name>       Use a bundled color theme (see --list-themes)
-      --list-themes        List bundled themes with a preview line and exit
+      --theme <name>       Use a color theme, bundled or from the themes dir
+      --list-themes        List every theme with its source and preview line
       --no-theme           Ignore config/CLI themes and use the built-in default
       --modules <list>     Build the layout from a module list (comma-separated)
       --list-modules       List every module name accepted in the layout
@@ -604,7 +611,7 @@ EXAMPLES:
   infors --ascii_distro arch     🎨 Use Arch logo manually
   infors --ascii_colors 2,7,3    🌈 Use custom colors
   infors --theme nord            🎨 Apply the Nord color theme
-  infors --list-themes           🖌️  Preview every bundled theme
+  infors --list-themes           🖌️  Preview every theme and its source
   infors --packages tiny         📦 Compact package summary for screenshots
   infors --only cpu,memory       🧩 Focus on specific modules temporarily
   infors --donut                 🍩 Spin the logo as a 3D donut

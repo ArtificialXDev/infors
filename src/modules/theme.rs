@@ -9,8 +9,16 @@
 //!
 //! The `default` theme carries no palette, which keeps the pre-theme output
 //! byte-for-byte identical for anyone who never sets a theme.
+//!
+//! User themes live in `<config>/infors/themes/*.jsonc` and are parsed at
+//! startup. A file with the same name as a bundled theme shadows it; a file
+//! that cannot be parsed is reported and skipped so the run always continues.
 
 use std::collections::HashMap;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
 
 use super::utils::{DEFAULT_ANSI_ALL_COLORS, color_palette};
 
@@ -250,6 +258,418 @@ pub static THEMES: &[Theme] = &[
     },
 ];
 
+/// Palette fields a user theme file may set, in [`Palette`] order.
+const ROLE_FIELDS: [&str; 8] = [
+    "title",
+    "label",
+    "value",
+    "accent",
+    "key",
+    "separator",
+    "error",
+    "warn",
+];
+
+/// The role codes used without a theme, mirroring [`with_roles`].
+const DEFAULT_ROLES: [&str; 8] = [
+    "\x1b[1;36m",
+    "\x1b[1;36m",
+    "\x1b[0m",
+    "\x1b[1;36m",
+    "\x1b[1;36m",
+    "\x1b[0m",
+    "\x1b[1;31m",
+    "\x1b[1;33m",
+];
+
+/// Shown in diagnostics so a user can see the shape a color must have.
+const ANSI_EXAMPLE: &str = "\\x1b[38;5;110m";
+
+/// The directory scanned for user theme files: `<config>/infors/themes`.
+pub fn user_themes_dir() -> PathBuf {
+    crate::config::config_file("themes")
+}
+
+/// The user themes found on disk, plus the problems met while loading them.
+#[derive(Debug, Default)]
+pub struct UserThemes {
+    themes: Vec<&'static Theme>,
+    /// File stems that failed to load, so resolving one can explain why.
+    rejected: Vec<String>,
+    warnings: Vec<String>,
+}
+
+impl UserThemes {
+    /// Loaded themes in file-name order.
+    pub fn themes(&self) -> &[&'static Theme] {
+        &self.themes
+    }
+
+    /// One ready-to-print message per problem, naming the file and field.
+    pub fn warnings(&self) -> &[String] {
+        &self.warnings
+    }
+
+    /// Looks up a user theme by name, case-insensitively and trimmed.
+    pub fn find(&self, name: &str) -> Option<&'static Theme> {
+        let needle = name.trim();
+        self.themes
+            .iter()
+            .copied()
+            .find(|theme| theme.name.eq_ignore_ascii_case(needle))
+    }
+
+    fn rejected(&self, name: &str) -> bool {
+        let needle = normalize(name);
+        self.rejected.iter().any(|stem| normalize(stem) == needle)
+    }
+}
+
+/// Loads every `*.jsonc` file in the user themes directory.
+pub fn load_user_themes() -> UserThemes {
+    load_user_themes_from(&user_themes_dir())
+}
+
+/// Loads every `*.jsonc` file in `dir`.
+///
+/// A missing directory is normal and silent. A file that cannot be read,
+/// decoded or parsed only produces a warning; the remaining themes still load.
+pub fn load_user_themes_from(dir: &Path) -> UserThemes {
+    let mut loaded = UserThemes::default();
+
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return loaded,
+        Err(err) => {
+            loaded
+                .warnings
+                .push(format!("Theme directory {}: {err}", dir.display()));
+            return loaded;
+        }
+    };
+
+    let mut files: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file() && is_theme_file(path))
+        .collect();
+    files.sort();
+
+    for path in files {
+        if let Some(theme) = load_theme_file(&path, &mut loaded.warnings, &mut loaded.rejected) {
+            loaded.themes.push(Box::leak(Box::new(theme)));
+        }
+    }
+
+    loaded
+}
+
+fn is_theme_file(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("jsonc"))
+}
+
+fn load_theme_file(
+    path: &Path,
+    warnings: &mut Vec<String>,
+    rejected: &mut Vec<String>,
+) -> Option<Theme> {
+    let file = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string());
+    let stem = path
+        .file_stem()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| file.clone());
+
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            return reject(
+                warnings,
+                rejected,
+                &file,
+                &stem,
+                format!("could not be read: {err}"),
+            );
+        }
+    };
+    let text = match String::from_utf8(bytes) {
+        Ok(text) => text,
+        Err(_) => {
+            return reject(
+                warnings,
+                rejected,
+                &file,
+                &stem,
+                "is not valid UTF-8".to_string(),
+            );
+        }
+    };
+    let value: Value = match json5::from_str(&text) {
+        Ok(value) => value,
+        Err(err) => {
+            return reject(
+                warnings,
+                rejected,
+                &file,
+                &stem,
+                format!("invalid JSONC: {err}"),
+            );
+        }
+    };
+    let draft = match parse_draft(&value, &stem) {
+        Ok(draft) => draft,
+        Err((name, detail)) => {
+            return reject(
+                warnings,
+                rejected,
+                &file,
+                name.as_deref().unwrap_or(&stem),
+                detail,
+            );
+        }
+    };
+
+    for note in &draft.notes {
+        warnings.push(format!("Theme file \"{file}\": {note}"));
+    }
+    if !draft.missing.is_empty() {
+        warnings.push(format!(
+            "Theme file \"{file}\": {} missing or incomplete (using default colors)",
+            join_fields(&draft.missing)
+        ));
+    }
+
+    Some(draft.into_theme(&file))
+}
+
+fn reject(
+    warnings: &mut Vec<String>,
+    rejected: &mut Vec<String>,
+    file: &str,
+    name: &str,
+    detail: String,
+) -> Option<Theme> {
+    warnings.push(format!(
+        "Theme file \"{file}\": {detail} (skipped; \"{name}\" falls back to \"{DEFAULT_THEME_NAME}\")"
+    ));
+    rejected.push(name.to_string());
+    None
+}
+
+/// A validated theme file: every palette slot is filled, with the defaults
+/// standing in for the colors the file left out.
+struct ThemeDraft {
+    name: String,
+    description: Option<String>,
+    roles: [String; 8],
+    ascii: [String; 8],
+    missing: Vec<String>,
+    notes: Vec<String>,
+}
+
+impl ThemeDraft {
+    fn into_theme(self, file: &str) -> Theme {
+        let description = self
+            .description
+            .unwrap_or_else(|| format!("user theme from {file}"));
+
+        Theme {
+            name: leak(&self.name),
+            description: leak(&description),
+            palette: Some(Palette {
+                title: leak(&self.roles[0]),
+                label: leak(&self.roles[1]),
+                value: leak(&self.roles[2]),
+                accent: leak(&self.roles[3]),
+                key: leak(&self.roles[4]),
+                separator: leak(&self.roles[5]),
+                error: leak(&self.roles[6]),
+                warn: leak(&self.roles[7]),
+                ascii: std::array::from_fn(|index| leak(&self.ascii[index])),
+            }),
+        }
+    }
+}
+
+fn parse_draft(value: &Value, stem: &str) -> Result<ThemeDraft, (Option<String>, String)> {
+    let Some(object) = value.as_object() else {
+        return Err((
+            None,
+            format!(
+                "expected a JSON object with a \"palette\" section, found {}",
+                json_type(value)
+            ),
+        ));
+    };
+
+    let name = match object.get("name") {
+        None => stem.to_string(),
+        Some(Value::String(name)) if !name.trim().is_empty() => name.trim().to_string(),
+        Some(Value::String(_)) => {
+            return Err((
+                None,
+                "field \"name\": expected a non-empty string".to_string(),
+            ));
+        }
+        Some(other) => {
+            return Err((
+                None,
+                format!(
+                    "field \"name\": expected a string, found {}",
+                    json_type(other)
+                ),
+            ));
+        }
+    };
+    let expected = |detail: String| (Some(name.clone()), detail);
+
+    let description = match object.get("description") {
+        None => None,
+        Some(Value::String(text)) => Some(text.clone()),
+        Some(other) => {
+            return Err(expected(format!(
+                "field \"description\": expected a string, found {}",
+                json_type(other)
+            )));
+        }
+    };
+
+    let mut notes = Vec::new();
+    for key in object.keys() {
+        if !matches!(key.as_str(), "$schema" | "name" | "description" | "palette") {
+            notes.push(format!("unknown field \"{key}\" (ignored)"));
+        }
+    }
+
+    let palette = match object.get("palette") {
+        None => return Err(expected("missing the \"palette\" object".to_string())),
+        Some(Value::Object(palette)) => palette,
+        Some(other) => {
+            return Err(expected(format!(
+                "field \"palette\": expected an object, found {}",
+                json_type(other)
+            )));
+        }
+    };
+
+    for key in palette.keys() {
+        if !ROLE_FIELDS.contains(&key.as_str()) && key != "ascii" {
+            notes.push(format!("unknown field \"palette.{key}\" (ignored)"));
+        }
+    }
+
+    let mut roles: [String; 8] = std::array::from_fn(|index| DEFAULT_ROLES[index].to_string());
+    let mut missing = Vec::new();
+    for (index, field) in ROLE_FIELDS.iter().enumerate() {
+        match palette.get(*field) {
+            None => missing.push(format!("palette.{field}")),
+            Some(Value::String(code)) => match ansi_code(code) {
+                Some(code) => roles[index] = code.to_string(),
+                None => {
+                    return Err(expected(format!(
+                        "field \"palette.{field}\": expected an ANSI color string such as \"{ANSI_EXAMPLE}\", found {}",
+                        quoted(code)
+                    )));
+                }
+            },
+            Some(other) => {
+                return Err(expected(format!(
+                    "field \"palette.{field}\": expected a string, found {}",
+                    json_type(other)
+                )));
+            }
+        }
+    }
+
+    let mut ascii: [String; 8] =
+        std::array::from_fn(|index| DEFAULT_ANSI_ALL_COLORS[index + 1].to_string());
+    match palette.get("ascii") {
+        None => missing.push("palette.ascii".to_string()),
+        Some(Value::Array(items)) => {
+            for (index, item) in items.iter().take(8).enumerate() {
+                match item {
+                    Value::String(code) => match ansi_code(code) {
+                        Some(code) => ascii[index] = code.to_string(),
+                        None => {
+                            return Err(expected(format!(
+                                "field \"palette.ascii[{index}]\": expected an ANSI color string such as \"{ANSI_EXAMPLE}\", found {}",
+                                quoted(code)
+                            )));
+                        }
+                    },
+                    other => {
+                        return Err(expected(format!(
+                            "field \"palette.ascii[{index}]\": expected a string, found {}",
+                            json_type(other)
+                        )));
+                    }
+                }
+            }
+            if items.len() > 8 {
+                notes.push(format!(
+                    "field \"palette.ascii\": expected 8 color strings, found {} (extra entries ignored)",
+                    items.len()
+                ));
+            }
+            if items.len() < 8 {
+                missing.push("palette.ascii".to_string());
+            }
+        }
+        Some(other) => {
+            return Err(expected(format!(
+                "field \"palette.ascii\": expected an array of strings, found {}",
+                json_type(other)
+            )));
+        }
+    }
+
+    Ok(ThemeDraft {
+        name,
+        description,
+        roles,
+        ascii,
+        missing,
+        notes,
+    })
+}
+
+fn leak(value: &str) -> &'static str {
+    Box::leak(value.to_string().into_boxed_str())
+}
+
+fn ansi_code(value: &str) -> Option<&str> {
+    let code = value.trim();
+    code.starts_with("\x1b[").then_some(code)
+}
+
+fn quoted(value: &str) -> String {
+    let preview: String = value.trim().chars().take(40).collect();
+    format!("{preview:?}")
+}
+
+fn json_type(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "a boolean",
+        Value::Number(_) => "a number",
+        Value::String(_) => "a string",
+        Value::Array(_) => "an array",
+        Value::Object(_) => "an object",
+    }
+}
+
+fn join_fields(fields: &[String]) -> String {
+    match fields {
+        [] => String::new(),
+        [only] => only.clone(),
+        [first, second] => format!("{first} and {second}"),
+        [head @ .., last] => format!("{} and {last}", head.join(", ")),
+    }
+}
+
 /// Returns every bundled theme name in display order.
 pub fn names() -> Vec<&'static str> {
     THEMES.iter().map(|theme| theme.name).collect()
@@ -264,22 +684,36 @@ pub fn lookup(name: &str) -> Option<&'static Theme> {
         .find(|theme| theme.name.eq_ignore_ascii_case(needle))
 }
 
-/// Finds the closest bundled theme name, for "did you mean" hints.
+/// Every bundled and user theme name, with user-only names appended.
+fn all_names(user: &UserThemes) -> Vec<&'static str> {
+    let mut names = names();
+    for theme in user.themes() {
+        if !THEMES
+            .iter()
+            .any(|bundled| bundled.name.eq_ignore_ascii_case(theme.name))
+        {
+            names.push(theme.name);
+        }
+    }
+    names
+}
+
+/// Finds the closest theme name, bundled or user, for "did you mean" hints.
 ///
 /// Matching is case-insensitive and ignores `-`/`_`, so `gruvboxdark` still
 /// suggests `gruvbox-dark`. Names farther than a third of their length away
 /// (minimum two edits) are not suggested.
-pub fn suggest(name: &str) -> Option<&'static str> {
+pub fn suggest(name: &str, user: &UserThemes) -> Option<&'static str> {
     let needle = normalize(name);
     if needle.is_empty() {
         return None;
     }
 
     let mut best: Option<(usize, &'static str)> = None;
-    for theme in THEMES {
-        let distance = levenshtein(&needle, &normalize(theme.name));
+    for candidate in all_names(user) {
+        let distance = levenshtein(&needle, &normalize(candidate));
         if distance < best.map(|(d, _)| d).unwrap_or(usize::MAX) {
-            best = Some((distance, theme.name));
+            best = Some((distance, candidate));
         }
     }
 
@@ -291,12 +725,12 @@ pub fn suggest(name: &str) -> Option<&'static str> {
 }
 
 /// Builds the error shown for an unknown `--theme` value.
-pub fn unknown_theme_message(name: &str) -> String {
+pub fn unknown_theme_message(name: &str, user: &UserThemes) -> String {
     let mut message = format!("Unknown theme: \"{name}\"");
-    if let Some(candidate) = suggest(name) {
+    if let Some(candidate) = suggest(name, user) {
         message.push_str(&format!("\nDid you mean \"{candidate}\"?"));
     }
-    message.push_str(&format!("\nValid themes: {}", names().join(", ")));
+    message.push_str(&format!("\nValid themes: {}", all_names(user).join(", ")));
     message.push_str("\nRun `infors --list-themes` to preview them.");
     message
 }
@@ -305,58 +739,88 @@ pub fn unknown_theme_message(name: &str) -> String {
 #[derive(Debug)]
 pub struct ResolvedTheme {
     pub theme: &'static Theme,
-    /// Set when the config named a theme that does not exist.
-    pub warning: Option<String>,
+    /// Set when the requested theme could not be used.
+    pub warnings: Vec<String>,
 }
 
 /// Resolves the active theme.
 ///
 /// Precedence, highest first: `--no-theme`, `--theme`, the config `theme` key,
-/// then the built-in default. Unknown CLI values are an error; unknown config
+/// then the built-in default. A user theme file shadows a bundled theme with
+/// the same name. Unknown CLI values are an error; unknown or unusable config
 /// values fall back to the default with a warning instead of failing.
 pub fn resolve(
     cli: Option<&str>,
     config: Option<&str>,
     no_theme: bool,
+    user: &UserThemes,
 ) -> Result<ResolvedTheme, String> {
     let builtin = lookup(DEFAULT_THEME_NAME).expect("bundled default theme must exist");
 
     if no_theme {
         return Ok(ResolvedTheme {
             theme: builtin,
-            warning: None,
+            warnings: Vec::new(),
         });
     }
 
-    if let Some(name) = cli {
-        let theme = lookup(name).ok_or_else(|| unknown_theme_message(name))?;
+    if let Some(name) = cli.map(str::trim).filter(|value| !value.is_empty()) {
+        if let Some(theme) = user.find(name) {
+            return Ok(ResolvedTheme {
+                theme,
+                warnings: Vec::new(),
+            });
+        }
+        if user.rejected(name) {
+            return Ok(ResolvedTheme {
+                theme: builtin,
+                warnings: vec![format!(
+                    "Theme \"{name}\": the theme file could not be loaded (see the warning above); using \"{DEFAULT_THEME_NAME}\""
+                )],
+            });
+        }
+        let theme = lookup(name).ok_or_else(|| unknown_theme_message(name, user))?;
         return Ok(ResolvedTheme {
             theme,
-            warning: None,
+            warnings: Vec::new(),
         });
     }
 
     if let Some(name) = config.map(str::trim).filter(|value| !value.is_empty()) {
+        if let Some(theme) = user.find(name) {
+            return Ok(ResolvedTheme {
+                theme,
+                warnings: Vec::new(),
+            });
+        }
+        if user.rejected(name) {
+            return Ok(ResolvedTheme {
+                theme: builtin,
+                warnings: vec![format!(
+                    "Config: theme: \"{name}\" could not be loaded (using \"{DEFAULT_THEME_NAME}\")"
+                )],
+            });
+        }
         return Ok(match lookup(name) {
             Some(theme) => ResolvedTheme {
                 theme,
-                warning: None,
+                warnings: Vec::new(),
             },
             None => ResolvedTheme {
                 theme: builtin,
-                warning: Some(format!(
+                warnings: vec![format!(
                     "Config: theme: unknown value \"{name}\"{} (using \"{DEFAULT_THEME_NAME}\")",
-                    suggest(name)
+                    suggest(name, user)
                         .map(|candidate| format!(", did you mean \"{candidate}\"?"))
                         .unwrap_or_default()
-                )),
+                )],
             },
         });
     }
 
     Ok(ResolvedTheme {
         theme: builtin,
-        warning: None,
+        warnings: Vec::new(),
     })
 }
 
@@ -420,16 +884,22 @@ pub fn ascii_palette(theme: &Theme) -> HashMap<&'static str, &'static str> {
 /// Renders the `--list-themes` report.
 ///
 /// Each row is a padded name followed by a swatch drawn in the theme's own
-/// colors. Passing `false` (as `NO_COLOR` / `--no-color` do) prints plain text.
-pub fn list_themes(color: bool) -> String {
-    let width = THEMES
+/// colors and the source of the theme (`bundled` or `user`). Passing `false`
+/// (as `NO_COLOR` / `--no-color` do) prints plain text.
+pub fn list_themes(color: bool, user: &UserThemes) -> String {
+    let rows: Vec<(&Theme, &'static str)> = THEMES
         .iter()
-        .map(|theme| theme.name.len())
+        .map(|theme| (theme, "bundled"))
+        .chain(user.themes().iter().map(|theme| (*theme, "user")))
+        .collect();
+    let width = rows
+        .iter()
+        .map(|(theme, _)| theme.name.len())
         .max()
         .unwrap_or(0);
     let mut out = String::new();
 
-    for theme in THEMES {
+    for (theme, origin) in rows {
         match (&theme.palette, color) {
             (Some(p), true) => {
                 out.push_str(&format!(
@@ -443,14 +913,15 @@ pub fn list_themes(color: bool) -> String {
                     out.push('█');
                 }
                 out.push_str(&format!(
-                    "\x1b[0m \x1b[38;5;245m{}\x1b[0m\n",
-                    theme.description
+                    "\x1b[0m {:<7} \x1b[38;5;245m{}\x1b[0m\n",
+                    origin, theme.description
                 ));
             }
             _ => {
                 out.push_str(&format!(
-                    "{:<width$} ████████ {}\n",
+                    "{:<width$} ████████ {:<7} {}\n",
                     theme.name,
+                    origin,
                     theme.description,
                     width = width,
                 ));
@@ -527,7 +998,7 @@ mod tests {
 
     #[test]
     fn unknown_theme_lists_valid_names_and_suggests() {
-        let message = unknown_theme_message("nordd");
+        let message = unknown_theme_message("nordd", &UserThemes::default());
         assert!(message.contains("Unknown theme: \"nordd\""));
         assert!(message.contains("Did you mean \"nord\"?"));
         for name in BEDROCK {
@@ -537,9 +1008,15 @@ mod tests {
 
     #[test]
     fn suggestion_tolerates_separator_spelling() {
-        assert_eq!(suggest("gruvboxdark"), Some("gruvbox-dark"));
-        assert_eq!(suggest("catppuccin_mocha"), Some("catppuccin-mocha"));
-        assert_eq!(suggest("zzzzzzzzzz"), None);
+        assert_eq!(
+            suggest("gruvboxdark", &UserThemes::default()),
+            Some("gruvbox-dark")
+        );
+        assert_eq!(
+            suggest("catppuccin_mocha", &UserThemes::default()),
+            Some("catppuccin-mocha")
+        );
+        assert_eq!(suggest("zzzzzzzzzz", &UserThemes::default()), None);
     }
 
     #[test]
@@ -571,35 +1048,42 @@ mod tests {
 
     #[test]
     fn cli_theme_overrides_config_theme() {
-        let resolved = resolve(Some("nord"), Some("dracula"), false).unwrap();
+        let resolved =
+            resolve(Some("nord"), Some("dracula"), false, &UserThemes::default()).unwrap();
         assert_eq!(resolved.theme.name, "nord");
-        assert!(resolved.warning.is_none());
+        assert!(resolved.warnings.is_empty());
     }
 
     #[test]
     fn config_theme_applies_when_cli_is_silent() {
-        let resolved = resolve(None, Some("dracula"), false).unwrap();
+        let resolved = resolve(None, Some("dracula"), false, &UserThemes::default()).unwrap();
         assert_eq!(resolved.theme.name, "dracula");
     }
 
     #[test]
     fn no_theme_beats_cli_and_config() {
-        let resolved = resolve(Some("dracula"), Some("nord"), true).unwrap();
+        let resolved =
+            resolve(Some("dracula"), Some("nord"), true, &UserThemes::default()).unwrap();
         assert_eq!(resolved.theme.name, DEFAULT_THEME_NAME);
     }
 
     #[test]
     fn unknown_cli_theme_is_an_error() {
-        let error = resolve(Some("dracul"), None, false).unwrap_err();
+        let error = resolve(Some("dracul"), None, false, &UserThemes::default()).unwrap_err();
         assert!(error.contains("Unknown theme"));
         assert!(error.contains("dracula"));
     }
 
     #[test]
     fn unknown_config_theme_warns_and_falls_back() {
-        let resolved = resolve(None, Some("nordd"), false).unwrap();
+        let resolved = resolve(None, Some("nordd"), false, &UserThemes::default()).unwrap();
         assert_eq!(resolved.theme.name, DEFAULT_THEME_NAME);
-        assert!(resolved.warning.unwrap().contains("did you mean \"nord\""));
+        assert!(
+            resolved
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("did you mean \"nord\""))
+        );
     }
 
     #[test]
@@ -667,18 +1151,325 @@ mod tests {
 
     #[test]
     fn plain_listing_has_no_ansi() {
-        let listing = list_themes(false);
+        let listing = list_themes(false, &UserThemes::default());
         for name in BEDROCK {
             assert!(listing.contains(name), "missing {name}");
         }
         assert!(!listing.contains('\x1b'));
+        assert!(listing.contains("bundled"));
     }
 
     #[test]
     fn colored_listing_uses_theme_codes() {
-        let listing = list_themes(true);
+        let listing = list_themes(true, &UserThemes::default());
         let nord = lookup("nord").unwrap().palette.unwrap();
         assert!(listing.contains(nord.label));
         assert!(listing.contains('█'));
+    }
+
+    /// Writes a complete theme file for `palette`, using `\u001b` string
+    /// escapes so the fixture stays valid JSON5.
+    fn theme_file(name: &str, palette: &Palette) -> String {
+        let code = |code: &str| format!("\"{}\"", code.replace('\u{1b}', "\\u001b"));
+        let roles = [
+            ("title", palette.title),
+            ("label", palette.label),
+            ("value", palette.value),
+            ("accent", palette.accent),
+            ("key", palette.key),
+            ("separator", palette.separator),
+            ("error", palette.error),
+            ("warn", palette.warn),
+        ];
+        let mut fields = String::new();
+        for (field, value) in roles {
+            fields.push_str(&format!("    \"{field}\": {},\n", code(value)));
+        }
+        let ascii = palette
+            .ascii
+            .iter()
+            .map(|value| code(value))
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!(
+            "{{\n  \"name\": \"{name}\",\n  \"palette\": {{\n{fields}    \"ascii\": [{ascii}]\n  }}\n}}\n"
+        )
+    }
+
+    fn load(dir: &crate::test_utils::TempDir) -> UserThemes {
+        load_user_themes_from(dir.path())
+    }
+
+    fn rendered(theme: &Theme) -> String {
+        let mut palette = get_distro_colors("arch");
+        with_roles(&mut palette);
+        apply(&mut palette, theme);
+        colorize_text(
+            "${title}me ${value}user ${accent}@${value}host\n${label}OS ${value}Linux${separator} | ${error}err ${warn}warn\n"
+                .to_string(),
+            &palette,
+        )
+    }
+
+    #[test]
+    fn loads_a_valid_theme_file() {
+        let dir = crate::test_utils::TempDir::new("theme-valid");
+        let nord = lookup("nord").unwrap().palette.unwrap();
+        dir.write("nordish.jsonc", &theme_file("nordish", &nord));
+
+        let users = load(&dir);
+        assert!(users.warnings().is_empty(), "{:?}", users.warnings());
+
+        let theme = users.find("nordish").expect("theme loaded");
+        assert_eq!(theme.palette.unwrap(), nord);
+    }
+
+    #[test]
+    fn theme_name_defaults_to_the_file_stem() {
+        let dir = crate::test_utils::TempDir::new("theme-stem");
+        let nord = lookup("nord").unwrap().palette.unwrap();
+        dir.write(
+            "stem-name.jsonc",
+            &theme_file("ignored", &nord).replace("\"name\": \"ignored\",\n", ""),
+        );
+
+        let users = load(&dir);
+        assert!(users.find("stem-name").is_some(), "{:?}", users.warnings());
+    }
+
+    #[test]
+    fn unknown_fields_warn_and_still_load() {
+        let dir = crate::test_utils::TempDir::new("theme-unknown-fields");
+        dir.write(
+            "extra.jsonc",
+            "{ palette: { title: \"\\x1b[1;36m\", lable: \"\\x1b[0m\" }, colour: \"red\" }",
+        );
+
+        let users = load(&dir);
+        assert_eq!(users.themes().len(), 1);
+        assert!(
+            users
+                .warnings()
+                .iter()
+                .any(|warning| warning.contains("unknown field \"lable\" (ignored)")),
+            "{:?}",
+            users.warnings()
+        );
+        assert!(
+            users
+                .warnings()
+                .iter()
+                .any(|warning| warning.contains("unknown field \"colour\" (ignored)")),
+            "{:?}",
+            users.warnings()
+        );
+    }
+
+    #[test]
+    fn wrong_types_report_file_field_and_expected_type() {
+        let dir = crate::test_utils::TempDir::new("theme-wrong-type");
+        dir.write("bad.jsonc", "{ palette: { title: 42 } }");
+
+        let users = load(&dir);
+        assert!(users.themes().is_empty());
+
+        let warning = users.warnings().first().expect("a warning");
+        assert!(warning.contains("bad.jsonc"), "{warning}");
+        assert!(warning.contains("field \"palette.title\""), "{warning}");
+        assert!(warning.contains("expected a string"), "{warning}");
+        assert!(warning.contains("found a number"), "{warning}");
+        assert!(warning.contains("skipped"), "{warning}");
+
+        let resolved = resolve(Some("bad"), None, false, &users).unwrap();
+        assert_eq!(resolved.theme.name, DEFAULT_THEME_NAME);
+        assert_eq!(resolved.warnings.len(), 1);
+        assert!(resolved.warnings[0].contains("\"bad\""));
+    }
+
+    #[test]
+    fn non_ansi_color_is_rejected_with_an_example() {
+        let dir = crate::test_utils::TempDir::new("theme-bad-color");
+        dir.write("red.jsonc", "{ palette: { title: \"red\" } }");
+
+        let users = load(&dir);
+        assert!(users.themes().is_empty());
+        let warning = users.warnings().first().expect("a warning");
+        assert!(warning.contains("red.jsonc"), "{warning}");
+        assert!(warning.contains("field \"palette.title\""), "{warning}");
+        assert!(warning.contains("ANSI color string"), "{warning}");
+    }
+
+    #[test]
+    fn missing_colors_fall_back_and_warn_once() {
+        let dir = crate::test_utils::TempDir::new("theme-missing");
+        dir.write(
+            "partial.jsonc",
+            "{ palette: { title: \"\\x1b[1;38;5;110m\" } }",
+        );
+
+        let users = load(&dir);
+        assert!(users.warnings().iter().any(|warning| {
+            warning.contains("missing or incomplete")
+                && warning.contains("palette.label")
+                && warning.contains("palette.value")
+                && warning.contains("palette.ascii")
+        }));
+
+        let theme = users.find("partial").expect("theme loaded");
+        let palette = theme.palette.expect("palette");
+        assert_eq!(palette.title, "\x1b[1;38;5;110m");
+        assert_eq!(palette.label, DEFAULT_ROLES[1]);
+        assert_eq!(palette.warn, DEFAULT_ROLES[7]);
+        assert_eq!(palette.ascii[0], DEFAULT_ANSI_ALL_COLORS[1]);
+        assert_eq!(palette.ascii[7], DEFAULT_ANSI_ALL_COLORS[8]);
+
+        let incomplete = users
+            .warnings()
+            .iter()
+            .filter(|warning| warning.contains("missing or incomplete"))
+            .count();
+        assert_eq!(incomplete, 1);
+    }
+
+    #[test]
+    fn user_theme_shadows_a_bundled_name() {
+        let dir = crate::test_utils::TempDir::new("theme-shadow");
+        let mut palette = lookup("nord").unwrap().palette.unwrap();
+        palette.title = "\x1b[1;38;5;201m";
+        palette.label = "\x1b[38;5;202m";
+        dir.write("nord.jsonc", &theme_file("nord", &palette));
+
+        let users = load(&dir);
+        let resolved = resolve(Some("nord"), None, false, &users).unwrap();
+        assert_eq!(resolved.theme.name, "nord");
+        assert_eq!(resolved.theme.palette.unwrap().title, "\x1b[1;38;5;201m");
+        assert!(resolved.theme.description.starts_with("user theme from"));
+
+        let no_theme = resolve(Some("nord"), None, true, &users).unwrap();
+        assert_eq!(
+            no_theme.theme.palette,
+            lookup(DEFAULT_THEME_NAME).unwrap().palette
+        );
+    }
+
+    #[test]
+    fn user_theme_renders_like_the_equivalent_bundled_theme() {
+        let dir = crate::test_utils::TempDir::new("theme-equivalent");
+        let bundled = lookup("nord").unwrap();
+        dir.write("nord.jsonc", &theme_file("nord", &bundled.palette.unwrap()));
+
+        let users = load(&dir);
+        assert!(users.warnings().is_empty(), "{:?}", users.warnings());
+
+        let resolved = resolve(None, Some("nord"), false, &users).unwrap();
+        assert_eq!(resolved.theme.palette, bundled.palette);
+        assert_eq!(rendered(resolved.theme), rendered(bundled));
+    }
+
+    #[test]
+    fn garbage_and_non_utf8_files_are_skipped() {
+        let dir = crate::test_utils::TempDir::new("theme-garbage");
+        std::fs::write(dir.path().join("binary.jsonc"), [0xff, 0xfe, 0x00]).expect("write bytes");
+        dir.write("garbage.jsonc", "{ palette: ");
+        dir.write("array.jsonc", "[]");
+
+        let users = load(&dir);
+        assert!(users.themes().is_empty());
+        assert!(
+            users.warnings().iter().any(|warning| {
+                warning.contains("binary.jsonc") && warning.contains("not valid UTF-8")
+            }),
+            "{:?}",
+            users.warnings()
+        );
+        assert!(
+            users.warnings().iter().any(|warning| {
+                warning.contains("garbage.jsonc") && warning.contains("invalid JSONC")
+            }),
+            "{:?}",
+            users.warnings()
+        );
+        assert!(
+            users.warnings().iter().any(|warning| {
+                warning.contains("array.jsonc") && warning.contains("expected a JSON object")
+            }),
+            "{:?}",
+            users.warnings()
+        );
+    }
+
+    #[test]
+    fn empty_or_missing_themes_directory_is_silent() {
+        let dir = crate::test_utils::TempDir::new("theme-empty");
+        dir.write("notes.txt", "not a theme");
+        dir.write("also.json", "{}");
+
+        let users = load(&dir);
+        assert!(users.themes().is_empty());
+        assert!(users.warnings().is_empty(), "{:?}", users.warnings());
+
+        let missing = load_user_themes_from(&dir.path().join("nested").join("themes"));
+        assert!(missing.themes().is_empty());
+        assert!(missing.warnings().is_empty(), "{:?}", missing.warnings());
+    }
+
+    #[test]
+    fn listing_marks_the_origin_without_moving_the_swatch() {
+        let dir = crate::test_utils::TempDir::new("theme-listing");
+        let nord = lookup("nord").unwrap().palette.unwrap();
+        dir.write("mine.jsonc", &theme_file("mine", &nord));
+
+        let users = load(&dir);
+        let plain = list_themes(false, &users);
+
+        assert!(plain.lines().any(|line| line.starts_with("mine")
+            && line.contains("user")
+            && !line.contains("bundled")));
+        assert!(
+            plain
+                .lines()
+                .any(|line| line.starts_with("nord ") && line.contains("bundled"))
+        );
+        assert!(!plain.contains('\x1b'));
+
+        let swatch_columns: std::collections::HashSet<usize> = plain
+            .lines()
+            .map(|line| line.find('█').expect("every row has a swatch"))
+            .collect();
+        assert_eq!(swatch_columns.len(), 1, "{plain}");
+    }
+
+    #[test]
+    fn shipped_example_theme_parses() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let users = load_user_themes_from(&assets);
+        assert!(users.warnings().is_empty(), "{:?}", users.warnings());
+        assert!(users.find("nord-ish").is_some(), "example theme missing");
+    }
+
+    #[test]
+    fn rejected_name_is_not_part_of_the_unknown_theme_error() {
+        let dir = crate::test_utils::TempDir::new("theme-rejected-hint");
+        dir.write("broken.jsonc", "{ palette: { title: 1 } }");
+        let users = load(&dir);
+
+        let error = resolve(Some("nordd"), None, false, &users).unwrap_err();
+        assert!(error.contains("Did you mean \"nord\"?"), "{error}");
+        assert!(!error.contains("broken"), "{error}");
+    }
+
+    #[test]
+    fn user_theme_names_are_listed_and_suggested() {
+        let dir = crate::test_utils::TempDir::new("theme-suggest");
+        let nord = lookup("nord").unwrap().palette.unwrap();
+        dir.write("mine-mocha.jsonc", &theme_file("mine-mocha", &nord));
+        let users = load(&dir);
+
+        let message = unknown_theme_message("mine-moch", &users);
+        assert!(message.contains("mine-mocha"), "{message}");
+        assert!(
+            message.contains("Did you mean \"mine-mocha\"?"),
+            "{message}"
+        );
     }
 }

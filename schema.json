@@ -10,17 +10,25 @@
     },
     "theme": {
       "type": "string",
-      "description": "Bundled color theme applied to labels, values, separators and the ASCII palette. Overridden by --theme; --no-theme forces \"default\".",
-      "enum": [
-        "default",
-        "catppuccin-mocha",
-        "catppuccin-latte",
-        "gruvbox-dark",
-        "nord",
-        "tokyo-night",
-        "dracula",
-        "solarized-dark",
-        "monochrome"
+      "description": "Color theme applied to labels, values, separators and the ASCII palette. Bundled names are completed below; a *.jsonc file in <config>/infors/themes adds a theme too and shadows a bundled one of the same name. Overridden by --theme; --no-theme forces \"default\".",
+      "anyOf": [
+        {
+          "enum": [
+            "default",
+            "catppuccin-mocha",
+            "catppuccin-latte",
+            "gruvbox-dark",
+            "nord",
+            "tokyo-night",
+            "dracula",
+            "solarized-dark",
+            "monochrome"
+          ]
+        },
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+          "description": "Name of a user theme file: <config>/infors/themes/<name>.jsonc (or its \"name\" key)."
+        }
       ]
     },
     "logo": {

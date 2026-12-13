@@ -65,9 +65,9 @@ infors can also accept **piped input** to render as ASCII art. This allows users
 - `--custom_ascii_path <PATH>`  
   Use a custom ASCII art file for this run.
 - `--theme <NAME>`  
-  Use a bundled color theme for this run (for example `nord` or `catppuccin-mocha`).
+  Use a color theme for this run: a bundled one (for example `nord` or `catppuccin-mocha`) or one from the themes directory.
 - `--list-themes`  
-  List every bundled color theme with a preview swatch line and exit.
+  List every theme with a preview swatch line and its source (`bundled` or `user`), then exit.
 - `--no-theme`  
   Ignore config and CLI themes and use the built-in default palette.
 - `--color-blocks <GLYPH>`  
@@ -127,6 +127,15 @@ The configuration file is:
 
 Edit the file to adjust appearance, enabled modules, spacing, or output order.
 
+## THEMES
+infors ships nine palettes and loads more from a themes directory:
+- Linux / BSD: `$XDG_CONFIG_HOME/infors/themes` (usually `~/.config/infors/themes`)
+- Windows: `%APPDATA%\infors\themes`
+
+Each `*.jsonc` file there holds one palette with the same fields as the bundled themes — `title`, `label`, `value`, `accent`, `key`, `separator`, `error`, `warn`, and an `ascii` array of eight ANSI colors. The file name without `.jsonc` is the theme name unless the file sets `name`. `assets/example-theme.jsonc` is a commented example.
+
+Precedence, highest first: `--no-theme`, `--theme <NAME>`, the config `theme` key, then `default`. A user file shadows a bundled theme with the same name. `--list-themes` marks every row `bundled` or `user`. An omitted color falls back to the default palette with one warning on stderr, and a file that is not UTF-8, is not valid JSONC, or has a wrongly typed field is reported with its file name, field and expected type, then skipped in favor of `default`; the run never aborts because of a theme file.
+
 ## EXAMPLES
 - `infors`  
   Display system information using the current configuration.
@@ -146,6 +155,8 @@ Edit the file to adjust appearance, enabled modules, spacing, or output order.
   Validate the config and report the line, column, and key of any problem.
 - `infors config show --memory-unit gib --only cpu,memory`  
   Show the effective configuration with those flags applied.
+- `infors --theme nord-ish`  
+  Use a user theme whose palette lives in `$XDG_CONFIG_HOME/infors/themes/nord-ish.jsonc`.
 - `fortune | cowsay | infors`  
   fortune generates a random quote.
   cowsay wraps it in a cow speech bubble (ASCII art).
@@ -159,6 +170,7 @@ Edit the file to adjust appearance, enabled modules, spacing, or output order.
 
 ## FILE
 - `~/.config/infors/config.jsonc`
+- `~/.config/infors/themes/*.jsonc` (user themes)
 - `~/.cache/infors/` (cache; delete it to clear, or honor `cache.dir` / `--cache-dir`)
 
 ## WIKI

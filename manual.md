@@ -571,8 +571,8 @@ Combine with other tools:
   | `--os-age <mode>` | `--os-age full` | Set OS age shorthand (same accepted values as uptime). |
   | `--distro-display <mode>` | `--distro-display name_model_arch` | Adjust distro detail level. |
   | `--cpu-temp-unit <unit>` | `--cpu-temp-unit off` | Choose `C`, `F`, or disable CPU temperature output. |
-  | `--theme <name>` | `--theme nord` | Use a bundled color theme for this run. |
-  | `--list-themes` | `--list-themes` | Preview every bundled theme with a swatch line. |
+  | `--theme <name>` | `--theme nord` | Use a bundled or user color theme for this run. |
+  | `--list-themes` | `--list-themes` | Preview every theme with its source and a swatch line. |
   | `--no-theme` | `--no-theme` | Ignore config/CLI themes and use the built-in default. |
 
 - **Boolean toggles**
@@ -649,6 +649,57 @@ Resolution order, highest first: `--no-theme`, `--theme`, the config `theme` key
 Unknown names on the command line exit with status `1` and a list of valid names (plus a
 "did you mean" hint when the spelling is close); an unknown value in the config only warns and
 falls back to `default`.
+
+#### User themes
+
+Any `*.jsonc` file in the themes directory joins the palette list, so custom themes work exactly
+like bundled ones:
+
+| Platform | Themes directory |
+| --- | --- |
+| Linux / BSD | `$XDG_CONFIG_HOME/infors/themes` (usually `~/.config/infors/themes`) |
+| Windows | `%APPDATA%\infors\themes` |
+
+A file holds one palette with the same structure as the bundled themes: an optional `name`
+(defaults to the file name without `.jsonc`), an optional `description`, and a `palette` object
+with the eight role colors plus eight `ascii` slots. Colors are raw ANSI escapes; JSONC accepts
+`\x1b` for ESC. `assets/example-theme.jsonc` ships a commented, complete example.
+
+```jsonc
+{
+    "name": "nord-ish",
+    "description": "Nord-derived blues",
+    "palette": {
+        "title": "\x1b[1;38;5;110m",
+        "label": "\x1b[38;5;109m",
+        "value": "\x1b[0;38;5;254m",
+        "accent": "\x1b[38;5;139m",
+        "key": "\x1b[38;5;109m",
+        "separator": "\x1b[38;5;240m",
+        "error": "\x1b[38;5;131m",
+        "warn": "\x1b[38;5;186m",
+        "ascii": ["\x1b[38;5;109m", "\x1b[38;5;110m", "\x1b[38;5;144m", "\x1b[38;5;186m",
+                  "\x1b[38;5;139m", "\x1b[38;5;131m", "\x1b[38;5;254m", "\x1b[38;5;240m"]
+    }
+}
+```
+
+- **Precedence.** A user file shadows a bundled theme with the same name: `nord.jsonc` replaces
+  `nord` for `--theme nord`, the config key, and `--list-themes`. `--no-theme` always returns the
+  built-in `default`.
+- **Partial palettes.** Any omitted color falls back to the default palette. The run still
+  renders and prints one warning on stderr naming the missing fields (`palette.value`,
+  `palette.ascii`, ...).
+- **Broken files.** A file that is not UTF-8, is not valid JSONC, or has a wrong-typed field is
+  reported with the file name, the field, and the expected type, then skipped:
+
+  ```
+  ⚠️ Theme file "oops.jsonc": field "palette.title": expected a string, found a number (skipped; "oops" falls back to "default")
+  ```
+
+  Requesting that theme falls back to `default` with a warning instead of exiting, so a stray
+  file never breaks a normal run. Unknown fields only warn, so files written for a newer version
+  keep loading.
 
 The theme supplies the ASCII palette while `ascii_colors` is left at `distro`. Any explicit
 `ascii_colors` value — a distro name or an index list — keeps controlling the logo, while labels

@@ -1,0 +1,41 @@
+// Example infors theme. infors never installs this file; copy it into your
+// themes directory, rename it, and pass the name to `--theme`:
+//
+//   Linux / BSD: $XDG_CONFIG_HOME/infors/themes   (usually ~/.config/infors/themes)
+//   Windows:     %APPDATA%\infors\themes
+//
+//   cp assets/example-theme.jsonc ~/.config/infors/themes/nord-ish.jsonc
+//   infors --theme nord-ish
+//
+// The file name without the .jsonc extension is the theme name unless the
+// `name` key sets one. Every color is a raw ANSI escape sequence; JSONC lets
+// you write \x1b for ESC, so "\x1b[38;5;110m" is a 256-color foreground.
+//
+// The palette has the same fields as the bundled themes. Any color you leave
+// out falls back to the default palette and infors prints one warning naming
+// the missing fields, so a half-finished theme still renders.
+{
+  "name": "nord-ish",
+  "description": "Example user theme: Nord-derived blues on a dark terminal",
+  "palette": {
+    "title": "\x1b[1;38;5;110m",
+    "label": "\x1b[38;5;109m",
+    "value": "\x1b[0;38;5;254m",
+    "accent": "\x1b[38;5;139m",
+    "key": "\x1b[38;5;109m",
+    "separator": "\x1b[38;5;240m",
+    "error": "\x1b[38;5;131m",
+    "warn": "\x1b[38;5;186m",
+    // Eight slots for the built-in ASCII art: c1 through c8.
+    "ascii": [
+      "\x1b[38;5;109m",
+      "\x1b[38;5;110m",
+      "\x1b[38;5;144m",
+      "\x1b[38;5;186m",
+      "\x1b[38;5;139m",
+      "\x1b[38;5;131m",
+      "\x1b[38;5;254m",
+      "\x1b[38;5;240m"
+    ]
+  }
+}

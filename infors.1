@@ -154,14 +154,16 @@ Use a custom ASCII art file for this run.
 .PD 0
 .P
 .PD
-Use a bundled color theme for this run (for example \f[CR]nord\f[R] or
-\f[CR]catppuccin\-mocha\f[R]).
+Use a color theme for this run: a bundled one (for example
+\f[CR]nord\f[R] or \f[CR]catppuccin\-mocha\f[R]) or one from the
+themes directory.
 .IP \[bu] 2
 \f[CR]\-\-list\-themes\f[R]
 .PD 0
 .P
 .PD
-List every bundled color theme with a preview swatch line and exit.
+List every theme with a preview swatch line and its source
+(\f[CR]bundled\f[R] or \f[CR]user\f[R]), then exit.
 .IP \[bu] 2
 \f[CR]\-\-no\-theme\f[R]
 .PD 0
@@ -326,6 +328,34 @@ JSONC keeps comments intact so every option is documented in place.
 .PP
 Edit the file to adjust appearance, enabled modules, spacing, or output
 order.
+.SS THEMES
+infors ships nine palettes and loads more from a themes directory:
+.IP \[bu] 2
+Linux / BSD: \f[CR]$XDG_CONFIG_HOME/infors/themes\f[R] (usually
+\f[CR]\[ti]/.config/infors/themes\f[R])
+.IP \[bu] 2
+Windows: \f[CR]%APPDATA%\\infors\\themes\f[R]
+.PP
+Each \f[CR]*.jsonc\f[R] file there holds one palette with the same
+fields as the bundled themes\[em]\f[CR]title\f[R], \f[CR]label\f[R],
+\f[CR]value\f[R], \f[CR]accent\f[R], \f[CR]key\f[R],
+\f[CR]separator\f[R], \f[CR]error\f[R], \f[CR]warn\f[R], and an
+\f[CR]ascii\f[R] array of eight ANSI colors.
+The file name without \f[CR].jsonc\f[R] is the theme name unless the
+file sets \f[CR]name\f[R].
+\f[CR]assets/example\-theme.jsonc\f[R] is a commented example.
+.PP
+Precedence, highest first: \f[CR]\-\-no\-theme\f[R],
+\f[CR]\-\-theme <NAME>\f[R], the config \f[CR]theme\f[R] key, then
+\f[CR]default\f[R].
+A user file shadows a bundled theme with the same name.
+\f[CR]\-\-list\-themes\f[R] marks every row \f[CR]bundled\f[R] or
+\f[CR]user\f[R].
+An omitted color falls back to the default palette with one warning on
+stderr, and a file that is not UTF\-8, is not valid JSONC, or has a
+wrongly typed field is reported with its file name, field and expected
+type, then skipped in favor of \f[CR]default\f[R]; the run never aborts
+because of a theme file.
 .SS EXAMPLES
 .IP \[bu] 2
 \f[CR]infors\f[R]
@@ -358,6 +388,13 @@ problem.
 .P
 .PD
 Show the effective configuration with those flags applied.
+.IP \[bu] 2
+\f[CR]infors \-\-theme nord\-ish\f[R]
+.PD 0
+.P
+.PD
+Use a user theme whose palette lives in
+\f[CR]$XDG_CONFIG_HOME/infors/themes/nord\-ish.jsonc\f[R].
 .IP \[bu] 2
 \f[CR]infors \-\-init\f[R]
 .PD 0
@@ -409,6 +446,8 @@ On Windows it is \f[CR]%LOCALAPPDATA%\\infors\\cache\f[R].
 .SS FILE
 .IP \[bu] 2
 \f[CR]\[ti]/.config/infors/config.jsonc\f[R]
+.IP \[bu] 2
+\f[CR]\[ti]/.config/infors/themes/*.jsonc\f[R] (user themes)
 .IP \[bu] 2
 \f[CR]\[ti]/.cache/infors/\f[R] (cache; delete it to clear, or honor
 \f[CR]cache.dir\f[R] / \f[CR]\-\-cache\-dir\f[R])
