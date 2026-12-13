@@ -23,12 +23,12 @@ fn get_hostname(fqdn: bool) -> String {
         // Try USERDNSDOMAIN or USERDOMAIN + COMPUTERNAME
         if let Some(dns) = env::var_os("USERDNSDOMAIN") {
             let domain = dns.to_string_lossy();
-            if !domain.is_empty() {
-                if let Some(name) = env::var_os("COMPUTERNAME") {
-                    let host = name.to_string_lossy();
-                    if !host.is_empty() {
-                        return format!("{}.{}", host, domain).to_lowercase();
-                    }
+            if !domain.is_empty()
+                && let Some(name) = env::var_os("COMPUTERNAME")
+            {
+                let host = name.to_string_lossy();
+                if !host.is_empty() {
+                    return format!("{}.{}", host, domain).to_lowercase();
                 }
             }
         }

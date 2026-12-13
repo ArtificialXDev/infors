@@ -4,7 +4,7 @@ use crate::modules::enums::MemoryUnit;
 
 #[repr(C)]
 #[allow(non_snake_case)]
-struct MEMORYSTATUSEX {
+struct Memorystatusex {
     dwLength: u32,
     dwMemoryLoad: u32,
     ullTotalPhys: u64,
@@ -18,13 +18,13 @@ struct MEMORYSTATUSEX {
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
-    fn GlobalMemoryStatusEx(lpBuffer: *mut MEMORYSTATUSEX) -> i32;
+    fn GlobalMemoryStatusEx(lpBuffer: *mut Memorystatusex) -> i32;
 }
 
 pub fn get_memory(memory_percent: bool, memory_unit: MemoryUnit) -> Option<String> {
     unsafe {
-        let mut mem_info: MEMORYSTATUSEX = zeroed();
-        mem_info.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
+        let mut mem_info: Memorystatusex = zeroed();
+        mem_info.dwLength = size_of::<Memorystatusex>() as u32;
 
         if GlobalMemoryStatusEx(&mut mem_info as *mut _) == 0 {
             return None;

@@ -3,7 +3,9 @@
 use once_cell::sync::Lazy;
 use std::env;
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
@@ -68,7 +70,8 @@ impl TempDir {
         Self { path }
     }
 
-    /// The directory on disk.
+    /// The directory on disk. Only the Unix-only config tests ask for it.
+    #[cfg(unix)]
     pub(crate) fn path(&self) -> &Path {
         &self.path
     }

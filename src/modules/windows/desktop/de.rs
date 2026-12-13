@@ -14,18 +14,16 @@ pub fn get_de(show_version: bool, wm: Option<&str>) -> Option<String> {
             let mut de = normalize_de(entry);
 
             // Avoid WM = DE collision
-            if let Some(wm_name) = wm {
-                if de.eq_ignore_ascii_case(wm_name) {
-                    return None;
-                }
+            if let Some(wm_name) = wm
+                && de.eq_ignore_ascii_case(wm_name)
+            {
+                return None;
             }
 
             // Optional version tag
-            if show_version {
-                if let Some(ver) = get_shell_version(entry) {
-                    de.push(' ');
-                    de.push_str(&ver);
-                }
+            if show_version && let Some(ver) = get_shell_version(entry) {
+                de.push(' ');
+                de.push_str(&ver);
             }
 
             return Some(de);

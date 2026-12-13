@@ -163,12 +163,12 @@ fn ps_version() -> String {
                 }
                 std::thread::sleep(Duration::from_millis(10));
             }
-            if let Ok(out) = child.wait_with_output() {
-                if out.status.success() {
-                    let s = String::from_utf8_lossy(&out.stdout);
-                    if let Some(first) = s.lines().next() {
-                        return first.trim().to_string();
-                    }
+            if let Ok(out) = child.wait_with_output()
+                && out.status.success()
+            {
+                let s = String::from_utf8_lossy(&out.stdout);
+                if let Some(first) = s.lines().next() {
+                    return first.trim().to_string();
                 }
             }
         }

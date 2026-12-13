@@ -19,28 +19,24 @@ pub fn get_cpu(
         output = format!("{} ({})", output, cores);
     }
 
-    if show_speed {
-        if let Some(mhz) = get_cpu_speed_mhz() {
-            let formatted = if mhz < 1000 {
-                format!("{}MHz", mhz)
-            } else {
-                let mut ghz = mhz as f32 / 1000.0;
-                if speed_shorthand {
-                    ghz = (ghz * 10.0).round() / 10.0;
-                }
-                format!("{:.1}GHz", ghz)
-            };
-            output = format!("{} @ {}", output, formatted);
-        }
+    if show_speed && let Some(mhz) = get_cpu_speed_mhz() {
+        let formatted = if mhz < 1000 {
+            format!("{}MHz", mhz)
+        } else {
+            let mut ghz = mhz as f32 / 1000.0;
+            if speed_shorthand {
+                ghz = (ghz * 10.0).round() / 10.0;
+            }
+            format!("{:.1}GHz", ghz)
+        };
+        output = format!("{} @ {}", output, formatted);
     }
 
-    if show_temp {
-        if let Some(mut celsius) = get_cpu_temperature() {
-            if let Some('F') = temp_unit {
-                celsius = celsius * 9.0 / 5.0 + 32.0;
-            }
-            output = format!("{} [{:.1}°{}]", output, celsius, temp_unit.unwrap_or('C'));
+    if show_temp && let Some(mut celsius) = get_cpu_temperature() {
+        if let Some('F') = temp_unit {
+            celsius = celsius * 9.0 / 5.0 + 32.0;
         }
+        output = format!("{} [{:.1}°{}]", output, celsius, temp_unit.unwrap_or('C'));
     }
 
     Some(output)
@@ -172,7 +168,7 @@ fn read_reg_sz(root: winapi::shared::minwindef::HKEY, subkey: &str, value: &str)
         return None;
     }
     // Allocate buffer of u16
-    let len_wchars = (size as usize + 1) / 2; // bytes to wchar count
+    let len_wchars = (size as usize).div_ceil(2); // bytes to wchar count
     let mut buf: Vec<u16> = vec![0u16; len_wchars];
     let mut size2 = size;
     let status = unsafe {

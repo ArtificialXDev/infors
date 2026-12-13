@@ -65,7 +65,7 @@ fn read_uptime_seconds() -> u64 {
     unsafe {
         // Use Windows API: GetTickCount64 returns milliseconds
         let millis = GetTickCount64();
-        (millis / 1000) as u64
+        millis / 1000
     }
 }
 
