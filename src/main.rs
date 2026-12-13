@@ -40,7 +40,7 @@ fn main() {
     let mut args = std::env::args();
     args.next(); // skip binary name
 
-    let overrides = match handle_args(&mut args) {
+    let overrides = match handle_args(args) {
         Ok(map) => map,
         Err(code) => std::process::exit(code),
     };
@@ -242,7 +242,7 @@ fn print_ascii_and_info(
     }
 }
 
-fn apply_flag_overrides(
+pub(crate) fn apply_flag_overrides(
     flags: &mut config::settings::Flags,
     overrides: &CliOverrides,
 ) -> Result<(), String> {
@@ -430,7 +430,7 @@ where
     Ok(())
 }
 
-fn apply_layout_overrides(
+pub(crate) fn apply_layout_overrides(
     layout: &mut Vec<config::settings::LayoutItem>,
     overrides: &CliOverrides,
 ) {

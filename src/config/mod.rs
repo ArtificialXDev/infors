@@ -1,4 +1,6 @@
+pub mod cli;
 pub mod defaults;
+pub mod diagnostics;
 pub mod settings;
 
 use self::{
@@ -21,6 +23,13 @@ fn load_config() -> Result<Config, String> {
     load_config_from_str(&data)
 }
 
+/// The JSON Schema bundled with the binary, mirrored from `schema.json`.
+pub const SCHEMA_JSON: &str = include_str!("../../schema.json");
+
+/// Where the schema is published, used as the default `$schema` value.
+pub const SCHEMA_URL: &str =
+    "https://raw.githubusercontent.com/Unanimous-Inc/infors/main/schema.json";
+
 fn load_config_from_str(data: &str) -> Result<Config, String> {
     let config: Config =
         json5::from_str(data).map_err(|err| format!("Invalid JSONC in config: {err}"))?;
@@ -29,7 +38,34 @@ fn load_config_from_str(data: &str) -> Result<Config, String> {
         eprintln!("⚠️ Config: {warning}");
     }
 
+    for entry in diagnostics::unknown_entries(data) {
+        eprintln!("⚠️ Config: {}", entry.warning());
+    }
+
     Ok(config)
+}
+
+/// Returns the config file that the current invocation reads.
+///
+/// `--config <path>` wins; otherwise the platform config directory is used.
+pub fn active_config_path(custom: Option<&str>) -> PathBuf {
+    match custom {
+        Some(path) => PathBuf::from(path),
+        None => config_file("config.jsonc"),
+    }
+}
+
+/// Writes the bundled default config, overwriting only when `force` is set.
+///
+/// Returns `Ok(true)` when the file was written and `Ok(false)` when an
+/// existing config was kept.
+pub fn write_default_config(force: bool) -> std::io::Result<bool> {
+    let path = config_file("config.jsonc");
+    if path.exists() && !force {
+        return Ok(false);
+    }
+    save_to_config_file("config.jsonc", DEFAULT_CONFIG)?;
+    Ok(true)
 }
 
 /// Loads configuration from a custom path when provided.
@@ -212,6 +248,21 @@ mod tests {
                 assert!(!value.contains("${reset}"), "raw reset token: {value}");
             }
         }
+    }
+
+    #[test]
+    fn accepts_both_layout_and_modules_keys() {
+        let alias = load_config_from_str("{ layout: [ { type: \"cpu\" } ] }").unwrap();
+        let canonical = load_config_from_str("{ modules: [ { type: \"cpu\" } ] }").unwrap();
+        assert_eq!(alias.layout.len(), 1);
+        assert_eq!(canonical.layout.len(), 1);
+    }
+
+    #[test]
+    fn serializes_the_layout_under_the_modules_key() {
+        let value = serde_json::to_value(default_config()).expect("serialize defaults");
+        assert!(value.get("modules").is_some());
+        assert!(value.get("layout").is_none());
     }
 
     #[test]

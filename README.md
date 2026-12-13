@@ -35,6 +35,7 @@ Head over to the [issues](https://github.com/Unanimous-Inc/infors/issues)!
     - [flags section](#flags-section)
     - [modules array](#modules-array)
     - [How to Edit](#how-to-edit)
+    - [Config workflow](#config-workflow)
   - [💽 Caching](#-caching)
   - [🎯 Roadmap](#-roadmap)
   - [🤝 Contributing](#-contributing)
@@ -66,6 +67,7 @@ Head over to the [issues](https://github.com/Unanimous-Inc/infors/issues)!
 - 🧵 Accepts piped ASCII input — use `fortune | cowsay | infors` for dynamic text logos
 - 🍩 `--donut` easter egg: spin your ASCII logo as a 3D donut in the terminal
 - 🧾 `--json` output, shell completions, and a JSON Schema for editor autocomplete
+- 🛠️ `infors config path|init|check|edit|show|schema` — find, validate, and see exactly what your config resolves to
 - 💽 Optional on-disk cache for slow collectors (`--no-cache`, `--refresh`, `--cache-dir`) plus `--timing` per-module profiling
 - 🧩 20+ extra modules: swap, local IP, timezone, BIOS, boot mode, virtualization, GPU driver, battery time and more
 
@@ -350,6 +352,43 @@ Besides the built-in collectors, these extra module types are available (run `in
 
 For advanced details, see the comments in `config.jsonc` or check the [wiki](https://github.com/Unanimous-Inc/infors/wiki) (if available).
 
+### Config workflow
+
+The `infors config` family removes the guesswork from editing JSONC — where the file is, whether it parses, and what actually runs.
+
+```bash
+infors config path            # the active config path
+infors config path --shell    # the same, as an `export XDG_CONFIG_HOME=...` line
+infors config check           # parse it; errors report file:line:column, the key, and a hint
+infors config init            # write the defaults if missing (--force to overwrite)
+infors config show            # the effective config: defaults + file + any --flags
+infors config schema          # the bundled JSON Schema, for editor tooling
+infors config edit            # open it in $VISUAL / $EDITOR
+```
+
+`config check` points at the exact key instead of dumping a parser message:
+
+```
+❌ /home/you/.config/infors/config.jsonc:5:18
+   key:   flags.cpu_brand
+   error: expected bool
+   hint:  write `true` or `false` without quotes
+```
+
+`config show` prints the merged result, so a screenshot setup is reproducible and reviewable — including flags from the command line:
+
+```bash
+infors config show --memory-unit gib --only cpu,memory
+```
+
+Unknown keys and unknown module names only warn, so existing configs keep working:
+
+```
+⚠️ Config: unknown key "memmory_unit" in flags (did you mean "memory_unit"?)
+```
+
+All entries are also listed under `infors config --help`, and `infors --completions bash|zsh|fish` completes them.
+
 ### CLI overrides
 
 Need a temporary tweak for screenshots or testing? infors now mirrors most `flags` settings on the CLI so you can adjust the output without touching `config.jsonc`.
@@ -409,7 +448,7 @@ To clear it, delete the directory: `rm -rf ~/.cache/infors` (or the path in `cac
 | Linux support               | ✅ Done       |
 | Windows support             | ✅ Done       |
 | Multi-Threading             | ✅ Done    |
-| CLI override options        | 🔁 Basic      |
+| CLI override options        | ✅ Done       |
 | ASCII art & theming         | 🔁 Basic      |
 | Plugin/module system        | ❓ Maybe      |
 | Fetch info over SSH         | ❓ Maybe      |

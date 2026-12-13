@@ -18,6 +18,7 @@
     - [modules array](#modules-array)
     - [Caching](#caching)
     - [Reloading Configs](#reloading-configs)
+    - [Config Workflow](#config-workflow)
   - [Information Blocks](#information-blocks)
     - [ASCII Art Block](#ascii-art-block)
     - [Titles](#titles)
@@ -299,7 +300,44 @@ Dynamic values — disk usage, memory, uptime, now playing, battery state and CP
 infors reads configuration at startup. When you update `config.jsonc`:
 1. Save your changes.
 2. Re-run `infors` to apply them.
-3. If the output looks wrong, check the terminal for parse errors. infors prints helpful messages indicating which line failed to parse.
+3. If the output looks wrong, run `infors config check` — it reports the exact line, column, key, and a hint for the problem.
+
+### Config Workflow
+
+`infors config` groups the everyday config chores into subcommands. They read the same file the renderer reads, including `--config <path>` and `--no-config`, so what you inspect is what runs.
+
+| Command | What it does |
+| ------- | ------------ |
+| `infors config path` | Print the active config path. `--shell` prints an `export XDG_CONFIG_HOME=...` line instead, for scripts. |
+| `infors config init` | Write the bundled default config if missing; `--force` overwrites an existing file. |
+| `infors config check` | Parse the active config. Prints `config.jsonc:line:column`, the offending key, and a hint on failure. |
+| `infors config edit` | Open the config in `$VISUAL`, then `$EDITOR`; errors clearly when neither is set. |
+| `infors config show` | Print the effective configuration — defaults, then the file, then any `--flags` — as JSONC. |
+| `infors config schema` | Print the bundled JSON Schema, for editors that can take a schema from stdout. |
+
+```bash
+$ infors config check
+✔️ Config OK: /home/you/.config/infors/config.jsonc (24 flags keys, 24 modules)
+
+$ infors config check   # after a typo
+❌ /home/you/.config/infors/config.jsonc:5:18
+   key:   flags.cpu_brand
+   error: expected bool
+   hint:  write `true` or `false` without quotes
+
+$ infors config show --memory-unit gib --only cpu,memory
+// Effective infors configuration: defaults <- /home/you/.config/infors/config.jsonc <- CLI flags
+{ ... }
+```
+
+Validation is deliberately forgiving: unknown keys and unknown module names are reported as warnings with a "did you mean" suggestion, and the run continues with the keys it does understand:
+
+```
+⚠️ Config: unknown key "memmory_unit" in flags (did you mean "memory_unit"?)
+⚠️ Config: unknown module "cupp" in modules[1] (did you mean "cpu"?)
+```
+
+`config check` exits `0` when the file parses (warnings included) and `1` when it does not. `infors config --help` lists every subcommand, and the shell completions from `--completions bash|zsh|fish` complete them.
 
 ---
 
@@ -555,6 +593,14 @@ Combine with other tools:
   - `--hide gpu,colors` — Remove specific modules from the current layout.
   - `--modules cpu,memory,disk` — Build the layout from scratch using the listed modules.
   - `--disk-path /,/home` — Limit the disk module to specific mount points.
+
+- **Config subcommands**
+  - `infors config path [--shell]` — Print the active config path (or an `export XDG_CONFIG_HOME=...` line).
+  - `infors config init [--force]` — Write the default config if missing; `--force` overwrites it.
+  - `infors config check` — Validate the config and report errors as `file:line:column` with the key and a hint.
+  - `infors config edit` — Open the config in `$VISUAL`/`$EDITOR`.
+  - `infors config show` — Print the effective merged config (defaults + file + `--flags`) as JSONC.
+  - `infors config schema` — Print the bundled JSON Schema.
 
 - **Easter eggs**
   - `--donut` — Spin the ASCII logo as a 3D donut in the terminal. Press Ctrl+C to exit; when output is piped, a single frame is printed. Piped ASCII input is used as the donut texture, e.g. `fortune | cowsay | infors --donut`.

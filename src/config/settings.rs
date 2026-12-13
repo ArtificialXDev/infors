@@ -1,9 +1,9 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// Describes a single entry in the `modules` array.
 /// Entries are either literal strings (used for `break`) or objects describing a module.
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Serialize, Clone)]
 #[serde(untagged)]
 pub enum LayoutItem {
     /// Matches the literal string "break" (case insensitive) to insert a blank line.
@@ -14,7 +14,7 @@ pub enum LayoutItem {
 
 /// Fine-grained configuration for how each block is displayed.
 /// Most fields correspond to a feature or formatting option.
-#[derive(Debug, Deserialize, Clone, PartialEq)]
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq)]
 #[serde(default)]
 pub struct Flags {
     pub ascii_distro: String, // Which distro's ASCII art to use ("auto" or a specific name)
@@ -46,7 +46,7 @@ pub struct Flags {
 /// Root configuration structure that mirrors the JSONC config file.
 /// Missing sections fall back to their type defaults so that
 /// users can keep only the keys they care about.
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct Config {
     #[serde(default, rename = "$schema")]
     #[allow(dead_code)]
@@ -61,7 +61,7 @@ pub struct Config {
     pub flags: Flags,
     #[serde(default)]
     pub cache: CacheSection,
-    #[serde(default, alias = "layout", alias = "modules")]
+    #[serde(default, rename = "modules", alias = "layout")]
     pub layout: Vec<LayoutItem>,
 }
 
@@ -69,7 +69,7 @@ pub struct Config {
 ///
 /// `ttl_seconds` only accepts the collectors that support caching; unknown
 /// names are ignored so a config written for a newer version stays valid.
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Serialize, Clone)]
 #[serde(default)]
 pub struct CacheSection {
     pub enabled: bool,
@@ -88,18 +88,18 @@ impl Default for CacheSection {
 }
 
 /// The optional `logo` block: custom ASCII art source and spacing.
-#[derive(Debug, Deserialize, Clone, Default)]
+#[derive(Debug, Deserialize, Serialize, Clone, Default)]
 pub struct Logo {
-    #[serde(rename = "type", default)]
+    #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
     pub logo_type: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
     #[serde(default)]
     pub padding: LogoPadding,
 }
 
 /// Padding applied around the ASCII logo.
-#[derive(Debug, Deserialize, Clone, Default)]
+#[derive(Debug, Deserialize, Serialize, Clone, Default)]
 pub struct LogoPadding {
     #[serde(default)]
     pub top: usize,
@@ -110,19 +110,19 @@ pub struct LogoPadding {
 }
 
 /// Configuration for an individual info module.
-#[derive(Debug, Deserialize, Clone, Default)]
+#[derive(Debug, Deserialize, Serialize, Clone, Default)]
 pub struct ModuleEntry {
-    #[serde(rename = "type", default)]
+    #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
     pub module_type: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub field: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
 }
 
