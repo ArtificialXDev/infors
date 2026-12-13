@@ -23,4 +23,5 @@ pub mod donut;
 pub mod enums;
 pub mod extras;
 pub mod helper;
+pub mod theme;
 pub mod utils;

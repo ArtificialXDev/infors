@@ -50,6 +50,9 @@ pub struct Config {
     #[serde(default, rename = "$schema")]
     #[allow(dead_code)]
     pub schema: Option<String>,
+    /// Bundled color theme applied to labels, values and the ASCII palette.
+    #[serde(default)]
+    pub theme: Option<String>,
     #[serde(default)]
     #[allow(dead_code)]
     pub logo: Option<Logo>,

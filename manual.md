@@ -45,6 +45,7 @@
     - [Exit Codes](#exit-codes)
   - [Customization](#customization)
     - [Profiles \& Version Control](#profiles--version-control)
+    - [Themes](#themes)
     - [Theming Recipes](#theming-recipes)
   - [Scripting \& Automation](#scripting--automation)
   - [Performance \& Diagnostics](#performance--diagnostics)
@@ -508,6 +509,9 @@ Combine with other tools:
   | `--os-age <mode>` | `--os-age full` | Set OS age shorthand (same accepted values as uptime). |
   | `--distro-display <mode>` | `--distro-display name_model_arch` | Adjust distro detail level. |
   | `--cpu-temp-unit <unit>` | `--cpu-temp-unit off` | Choose `C`, `F`, or disable CPU temperature output. |
+  | `--theme <name>` | `--theme nord` | Use a bundled color theme for this run. |
+  | `--list-themes` | `--list-themes` | Preview every bundled theme with a swatch line. |
+  | `--no-theme` | `--no-theme` | Ignore config/CLI themes and use the built-in default. |
 
 - **Boolean toggles**
 
@@ -550,6 +554,40 @@ infors thrives on personalization. Since configs are regular text files, you can
 - Store multiple config sets under version control, e.g., `~/.config/infors/profiles/`.
 - Symlink or copy the desired `config.jsonc` before running infors.
 - For remote machines, keep configs in a dotfiles repository and bootstrap them with shell scripts.
+
+### Themes
+
+infors bundles nine named palettes that recolor labels, values, separators, and the ASCII logo as
+one unit. Themes are self-contained: each one defines a title, label, value, accent, key,
+separator, error and warn color, plus eight slots for the logo.
+
+- `default` — terminal colors from the distro palette; identical to releases before themes.
+- `catppuccin-mocha`, `catppuccin-latte`
+- `gruvbox-dark`, `nord`, `tokyo-night`, `dracula`, `solarized-dark`, `monochrome`
+
+Preview them with `infors --list-themes`, which prints one swatch line per theme in that theme's
+own colors. Apply one for a single run with `--theme <name>`, or persistently with the top-level
+`theme` key:
+
+```jsonc
+{
+    "theme": "catppuccin-mocha"
+}
+```
+
+Resolution order, highest first: `--no-theme`, `--theme`, the config `theme` key, then `default`.
+Unknown names on the command line exit with status `1` and a list of valid names (plus a
+"did you mean" hint when the spelling is close); an unknown value in the config only warns and
+falls back to `default`.
+
+The theme supplies the ASCII palette while `ascii_colors` is left at `distro`. Any explicit
+`ascii_colors` value — a distro name or an index list — keeps controlling the logo, while labels
+and values still follow the theme. That precedence means old configs that tune `ascii_colors`
+keep their exact logo colors.
+
+Custom layouts can reference the roles directly with `${title}`, `${label}`, `${value}`,
+`${accent}`, `${key}`, `${separator}`, `${error}`, and `${warn}`. `NO_COLOR`, `--no-color`,
+`--plain`, and `--json` behave exactly as they do without a theme.
 
 ### Theming Recipes
 

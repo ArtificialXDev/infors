@@ -12,6 +12,13 @@ pub const DEFAULT_CONFIG: &str = r#"// ===============================
     // Editor validation/autocomplete (see schema.json in the repository).
     "$schema": "https://raw.githubusercontent.com/Unanimous-Inc/infors/main/schema.json",
 
+    // Color theme applied to labels, values, and the ASCII art palette.
+    // Options: "default", "catppuccin-mocha", "catppuccin-latte", "gruvbox-dark",
+    //          "nord", "tokyo-night", "dracula", "solarized-dark", "monochrome"
+    // Override per run with --theme <name>; `infors --list-themes` previews them.
+    // An explicit "ascii_colors" value still wins over the theme for the logo.
+    "theme": "default",
+
     // -------------------------------
     // flags - Display and formatting options
     // -------------------------------
@@ -125,34 +132,34 @@ pub const DEFAULT_CONFIG: &str = r#"// ===============================
     // modules - Output order and custom rows
     // -------------------------------
     "modules": [
-        { "type": "custom", "format": "${reset}╭─────────────────────${c1}System${reset}─────────────────────╮" },
-        { "type": "titles", "key": "${reset}│${c1} ╭:"},
+        { "type": "custom", "format": "${separator}╭─────────────────────${accent}System${value}─────────────────────╮" },
+        { "type": "titles", "key": "${separator}│${accent} ╭:"},
         // { "type": "os", "key": "${c16}│${c1} ├OS"},
-        { "type": "distro", "key": "${reset}│${c1} ├:"},
-        { "type": "kernel", "key": "${reset}│${c1} ├:"},
-        { "type": "packages", "key": "${reset}│${c1} ├󰏖:"},
-        { "type": "shell", "key": "${reset}│ ${c1}├:"},
-        { "type": "wm", "key": "${reset}│${c1} ├:"},
-        { "type": "de", "key": "${reset}│${c1} ├󰇄:"},
-            { "type": "song", "key": "${reset}│${c1} ├"},
-        { "type": "theme", "key": "${reset}│${c1} ├󰸌:"},
-        { "type": "colors", "key": "${reset}│${c1} ╰:"},
-        { "type": "custom", "format": "${reset}╰────────────────────────────────────────────────╯" },
+        { "type": "distro", "key": "${separator}│${accent} ├:"},
+        { "type": "kernel", "key": "${separator}│${accent} ├:"},
+        { "type": "packages", "key": "${separator}│${accent} ├󰏖:"},
+        { "type": "shell", "key": "${separator}│ ${accent}├:"},
+        { "type": "wm", "key": "${separator}│${accent} ├:"},
+        { "type": "de", "key": "${separator}│${accent} ├󰇄:"},
+            { "type": "song", "key": "${separator}│${accent} ├"},
+        { "type": "theme", "key": "${separator}│${accent} ├󰸌:"},
+        { "type": "colors", "key": "${separator}│${accent} ╰:"},
+        { "type": "custom", "format": "${separator}╰────────────────────────────────────────────────╯" },
         // "break",
-        { "type": "custom", "format": "${reset}╭────────────────────${c1}Hardware${reset}────────────────────╮" },
-        { "type": "model", "key": "${reset}│${c1} ╭:"},
-        { "type": "cpu", "key": "${reset}│${c1} ├:"},
-        { "type": "gpu", "key": "${reset}│${c1} ├:"},
-        { "type": "disk", "key": "${reset}│${c1} ├󰋊:"},
-        { "type": "resolution", "key": "${reset}│${c1} ├󱄄:"},
-        // { "type": "battery", "key": "${reset}│${c1} ├:"},
-        { "type": "memory", "key": "${reset}│${c1} ╰:"},
-        { "type": "custom", "format": "${reset}╰────────────────────────────────────────────────╯" },
+        { "type": "custom", "format": "${separator}╭────────────────────${accent}Hardware${value}────────────────────╮" },
+        { "type": "model", "key": "${separator}│${accent} ╭:"},
+        { "type": "cpu", "key": "${separator}│${accent} ├:"},
+        { "type": "gpu", "key": "${separator}│${accent} ├:"},
+        { "type": "disk", "key": "${separator}│${accent} ├󰋊:"},
+        { "type": "resolution", "key": "${separator}│${accent} ├󱄄:"},
+        // { "type": "battery", "key": "${separator}│${accent} ├:"},
+        { "type": "memory", "key": "${separator}│${accent} ╰:"},
+        { "type": "custom", "format": "${separator}╰────────────────────────────────────────────────╯" },
         // "break",
-        { "type": "custom", "format": "${reset}╭───────────────────${c1}Age/Uptime${reset}───────────────────╮" },
-        { "type": "os_age", "key": "${reset}│${c1} ╭󱦟 OS Age"},
-        { "type": "uptime", "key": "${reset}│${c1} ╰󱫐 Uptime"},
-        { "type": "custom", "format": "${reset}╰────────────────────────────────────────────────╯" }
+        { "type": "custom", "format": "${separator}╭───────────────────${accent}Age/Uptime${value}───────────────────╮" },
+        { "type": "os_age", "key": "${separator}│${accent} ╭󱦟 OS Age"},
+        { "type": "uptime", "key": "${separator}│${accent} ╰󱫐 Uptime"},
+        { "type": "custom", "format": "${separator}╰────────────────────────────────────────────────╯" }
     ]
 }
 

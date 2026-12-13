@@ -8,6 +8,21 @@
     "$schema": {
       "type": "string"
     },
+    "theme": {
+      "type": "string",
+      "description": "Bundled color theme applied to labels, values, separators and the ASCII palette. Overridden by --theme; --no-theme forces \"default\".",
+      "enum": [
+        "default",
+        "catppuccin-mocha",
+        "catppuccin-latte",
+        "gruvbox-dark",
+        "nord",
+        "tokyo-night",
+        "dracula",
+        "solarized-dark",
+        "monochrome"
+      ]
+    },
     "logo": {
       "type": "object",
       "description": "Optional ASCII logo overrides.",

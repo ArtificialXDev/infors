@@ -190,6 +190,30 @@ mod tests {
         assert!(load_config_from_str("{ flags: ").is_err());
     }
 
+    /// The bundled layout must speak in semantic roles so a theme can recolor
+    /// labels and separators; `${c1}` / `${reset}` literals would pin it to the
+    /// ASCII palette (and are still supported in user configs).
+    #[test]
+    fn bundled_layout_uses_semantic_roles() {
+        for item in default_config().layout {
+            let LayoutItem::Module(module) = item else {
+                continue;
+            };
+            for value in [
+                module.key.as_deref(),
+                module.label.as_deref(),
+                module.format.as_deref(),
+                module.text.as_deref(),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                assert!(!value.contains("${c1}"), "raw c1 token: {value}");
+                assert!(!value.contains("${reset}"), "raw reset token: {value}");
+            }
+        }
+    }
+
     #[test]
     fn accepts_partial_config_with_defaults() {
         let config = load_config_from_str("{ flags: { memory_unit: \"gib\" } }").unwrap();
