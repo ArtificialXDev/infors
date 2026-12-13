@@ -70,21 +70,21 @@ jobs:
         run: |
           set -euo pipefail
 
-          cargo_version=$(awk -F'"' '/^version[[:space:]]*=/{print $2; exit}' Cargo.toml)
-          if [ -z "$cargo_version" ]; then
-            echo "::error::could not read version from Cargo.toml"
-            exit 1
-          fi
-
           if [ "$EVENT_NAME" = "push" ]; then
             tag="$REF_NAME"
             version="${tag#v}"
             mode="full"
             source_ref="refs/tags/${tag}"
           else
-            version="${INPUT_VERSION:-$cargo_version}"
-            version="${version#v}"
             mode="${INPUT_MODE:-full}"
+            version="${INPUT_VERSION#v}"
+            if [ -z "$version" ]; then
+              version=$(awk -F'"' '/^version[[:space:]]*=/{print $2; exit}' Cargo.toml)
+              if [ -z "$version" ]; then
+                echo "::error::no version input was given and Cargo.toml has no version"
+                exit 1
+              fi
+            fi
             tag="v${version}"
             case "$mode" in
               full | publish-only) source_ref="refs/tags/${tag}" ;;
@@ -98,16 +98,6 @@ jobs:
 
           if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
             echo "::error::'${version}' is not a plain X.Y.Z version"
-            exit 1
-          fi
-
-          if [ "$version" != "$cargo_version" ]; then
-            echo "::error::version ${version} does not match Cargo.toml (${cargo_version}); the tag and the crate must agree"
-            exit 1
-          fi
-
-          if [ "$EVENT_NAME" = "push" ] && [ "$tag" != "v${cargo_version}" ]; then
-            echo "::error::tag ${tag} is not v${cargo_version}, the version in Cargo.toml"
             exit 1
           fi
 
@@ -130,29 +120,7 @@ jobs:
 
           echo "version=${version} tag=${tag} mode=${mode}"
 
-      - name: The commit must be reachable from main
-        env:
-          MODE: ${{ steps.resolve.outputs.mode }}
-          SOURCE_REF: ${{ steps.resolve.outputs.source_ref }}
-        run: |
-          set -euo pipefail
-          if [ "$MODE" = "publish-only" ]; then
-            echo "publish-only publishes an already-released tag; the tag itself was checked when it was built."
-            exit 0
-          fi
-          if [ "$MODE" = "build-only" ]; then
-            echo "::notice::build-only dry run: skipping the main-reachability check (dry runs may come from any ref)"
-            exit 0
-          fi
-          git fetch --no-tags origin "+refs/heads/main:refs/remotes/origin/main"
-          commit=$(git rev-parse --verify "${SOURCE_REF}^{commit}")
-          if ! git merge-base --is-ancestor "$commit" refs/remotes/origin/main; then
-            echo "::error::$(git log -1 --format='%h %s' "$commit") is not reachable from main; refusing to release it"
-            exit 1
-          fi
-          echo "$(git log -1 --format='%h %s' "$commit") is on main"
-
-      - name: The tag must exist
+      - name: Fetch the release tag
         if: steps.resolve.outputs.mode != 'build-only'
         env:
           TAG: ${{ steps.resolve.outputs.tag }}
@@ -162,8 +130,51 @@ jobs:
             echo "::error::tag ${TAG} does not exist on origin; push the tag before releasing it"
             exit 1
           fi
-          git rev-parse --verify "refs/tags/${TAG}^{commit}" >/dev/null
           echo "tag ${TAG} -> $(git rev-parse --short "refs/tags/${TAG}^{commit}")"
+
+      # The tag-based modes release the tag's tree, not the dispatch ref's, so
+      # the manifest that matters is the one inside the tag.
+      - name: The released manifest must declare this version
+        env:
+          MODE: ${{ steps.resolve.outputs.mode }}
+          VERSION: ${{ steps.resolve.outputs.version }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "$MODE" = "build-only" ]; then
+            declared=$(awk -F'"' '/^version[[:space:]]*=/{print $2; exit}' Cargo.toml)
+            where="the checked-out ref"
+          else
+            declared=$(git show "refs/tags/${TAG}:Cargo.toml" | awk -F'"' '/^version[[:space:]]*=/{print $2; exit}')
+            where="tag ${TAG}"
+          fi
+          if [ -z "$declared" ]; then
+            echo "::error::could not read the version from Cargo.toml at ${where}"
+            exit 1
+          fi
+          if [ "$declared" != "$VERSION" ]; then
+            echo "::error::${where} declares version ${declared} but this run releases ${VERSION}; the tag and the crate must agree"
+            exit 1
+          fi
+          echo "${where} declares ${declared}"
+
+      - name: The released commit must be reachable from main
+        env:
+          MODE: ${{ steps.resolve.outputs.mode }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "$MODE" = "build-only" ]; then
+            echo "::notice::build-only dry run: skipping the main-reachability check (dry runs may come from any ref)"
+            exit 0
+          fi
+          git fetch --no-tags origin "+refs/heads/main:refs/remotes/origin/main"
+          commit=$(git rev-parse --verify "refs/tags/${TAG}^{commit}")
+          if ! git merge-base --is-ancestor "$commit" refs/remotes/origin/main; then
+            echo "::error::$(git log -1 --format='%h %s' "$commit") (tag ${TAG}) is not reachable from main; refusing to release it"
+            exit 1
+          fi
+          echo "$(git log -1 --format='%h %s' "$commit") (tag ${TAG}) is on main"
 
       - name: Version must not already be on crates.io
         id: crate
@@ -461,7 +472,7 @@ jobs:
       always()
       && needs.preflight.result == 'success'
       && needs.preflight.outputs.publish == 'true'
-      && (needs.build-and-release.result == 'success' || needs.build-and-release.result == 'skipped')
+      && (needs.build-and-release.result == 'success' || (needs.preflight.outputs.mode == 'publish-only' && needs.build-and-release.result == 'skipped'))
     runs-on: ubuntu-latest
     permissions:
       contents: read
