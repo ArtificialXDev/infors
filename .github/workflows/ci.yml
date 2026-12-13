@@ -76,7 +76,7 @@ jobs:
       - run: cargo test --locked --all-targets
 
   msrv:
-    name: msrv (${{ env.MSRV }})
+    name: msrv (1.88)
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 15
