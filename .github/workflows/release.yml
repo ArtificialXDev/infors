@@ -1,31 +1,273 @@
 name: Build and Release
 
+# Triggers
+#   push tag vX.Y.Z   -> full release: gate, build every artifact, GitHub release, crates.io
+#   workflow_dispatch -> pick a mode:
+#       build-only   build every artifact + SHA256SUMS, no GitHub release, no publish (dry run)
+#       publish-only crates.io only, reusing the existing GitHub release (retry a failed publish)
+#       full         gate, build, GitHub release and crates.io, all from the existing tag v<version>
 on:
   push:
     tags:
       - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, without the leading v (default: Cargo.toml)"
+        required: false
+        default: ""
+      mode:
+        description: "build-only = dry run; publish-only = crates.io retry only; full = build, release and publish"
+        required: true
+        type: choice
+        options:
+          - full
+          - build-only
+          - publish-only
+        default: full
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ inputs.version || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_DEB_VERSION: "3.8.0"
+  CROSS_VERSION: "0.2.5"
+
 jobs:
-  build-and-release:
+  # ---------------------------------------------------------------------------
+  # Fail fast, before anything is built or published: the version being released
+  # must be the one in Cargo.toml, the tag must match it, the commit must be on
+  # main, and (unless this is a dry run) the version must not be on crates.io.
+  # ---------------------------------------------------------------------------
+  preflight:
     runs-on: ubuntu-latest
-
-    env:
-      CARGO_TERM_COLOR: always
-      CARGO_INCREMENTAL: 0
-
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      source_ref: ${{ steps.resolve.outputs.source_ref }}
+      build: ${{ steps.resolve.outputs.build }}
+      publish: ${{ steps.resolve.outputs.publish }}
+      mode: ${{ steps.resolve.outputs.mode }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Extract tag name
-        run: echo "VERSION=${GITHUB_REF##*/}" >> $GITHUB_ENV
-
-      - name: Debug Environment
+      - name: Resolve version, tag and mode
+        id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_MODE: ${{ inputs.mode }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          echo "GITHUB_REF=$GITHUB_REF"
-          echo "VERSION=$VERSION"
+          set -euo pipefail
+
+          cargo_version=$(awk -F'"' '/^version[[:space:]]*=/{print $2; exit}' Cargo.toml)
+          if [ -z "$cargo_version" ]; then
+            echo "::error::could not read version from Cargo.toml"
+            exit 1
+          fi
+
+          if [ "$EVENT_NAME" = "push" ]; then
+            tag="$REF_NAME"
+            version="${tag#v}"
+            mode="full"
+            source_ref="refs/tags/${tag}"
+          else
+            version="${INPUT_VERSION:-$cargo_version}"
+            version="${version#v}"
+            mode="${INPUT_MODE:-full}"
+            tag="v${version}"
+            case "$mode" in
+              full | publish-only) source_ref="refs/tags/${tag}" ;;
+              build-only) source_ref="" ;;
+              *)
+                echo "::error::unknown mode '${mode}' (expected full, build-only or publish-only)"
+                exit 1
+                ;;
+            esac
+          fi
+
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::'${version}' is not a plain X.Y.Z version"
+            exit 1
+          fi
+
+          if [ "$version" != "$cargo_version" ]; then
+            echo "::error::version ${version} does not match Cargo.toml (${cargo_version}); the tag and the crate must agree"
+            exit 1
+          fi
+
+          if [ "$EVENT_NAME" = "push" ] && [ "$tag" != "v${cargo_version}" ]; then
+            echo "::error::tag ${tag} is not v${cargo_version}, the version in Cargo.toml"
+            exit 1
+          fi
+
+          {
+            echo "version=${version}"
+            echo "tag=${tag}"
+            echo "mode=${mode}"
+            echo "source_ref=${source_ref}"
+            if [ "$mode" = "build-only" ]; then
+              echo "build=true"
+              echo "publish=false"
+            elif [ "$mode" = "publish-only" ]; then
+              echo "build=false"
+              echo "publish=true"
+            else
+              echo "build=true"
+              echo "publish=true"
+            fi
+          } >> "$GITHUB_OUTPUT"
+
+          echo "version=${version} tag=${tag} mode=${mode}"
+
+      - name: The commit must be reachable from main
+        env:
+          MODE: ${{ steps.resolve.outputs.mode }}
+          SOURCE_REF: ${{ steps.resolve.outputs.source_ref }}
+        run: |
+          set -euo pipefail
+          if [ "$MODE" = "publish-only" ]; then
+            echo "publish-only publishes an already-released tag; the tag itself was checked when it was built."
+            exit 0
+          fi
+          if [ "$MODE" = "build-only" ]; then
+            echo "::notice::build-only dry run: skipping the main-reachability check (dry runs may come from any ref)"
+            exit 0
+          fi
+          git fetch --no-tags origin "+refs/heads/main:refs/remotes/origin/main"
+          commit=$(git rev-parse --verify "${SOURCE_REF}^{commit}")
+          if ! git merge-base --is-ancestor "$commit" refs/remotes/origin/main; then
+            echo "::error::$(git log -1 --format='%h %s' "$commit") is not reachable from main; refusing to release it"
+            exit 1
+          fi
+          echo "$(git log -1 --format='%h %s' "$commit") is on main"
+
+      - name: The tag must exist
+        if: steps.resolve.outputs.mode != 'build-only'
+        env:
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if ! git fetch --no-tags origin "+refs/tags/${TAG}:refs/tags/${TAG}"; then
+            echo "::error::tag ${TAG} does not exist on origin; push the tag before releasing it"
+            exit 1
+          fi
+          git rev-parse --verify "refs/tags/${TAG}^{commit}" >/dev/null
+          echo "tag ${TAG} -> $(git rev-parse --short "refs/tags/${TAG}^{commit}")"
+
+      - name: Version must not already be on crates.io
+        id: crate
+        env:
+          MODE: ${{ steps.resolve.outputs.mode }}
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: |
+          set -uo pipefail
+          set +e
+          .github/scripts/crate-version-published.sh infors "$VERSION"
+          rc=$?
+          set -e
+          case "$rc" in
+            0)
+              echo "published=true" >> "$GITHUB_OUTPUT"
+              if [ "$MODE" = "full" ]; then
+                echo "::error::infors ${VERSION} is already on crates.io; nothing to publish. Retry artifacts with workflow_dispatch mode=publish-only."
+                exit 1
+              fi
+              echo "::notice::infors ${VERSION} is already on crates.io; the publish job will skip."
+              ;;
+            1)
+              echo "published=false" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              exit "$rc"
+              ;;
+          esac
+
+      - name: Summary
+        env:
+          VERSION: ${{ steps.resolve.outputs.version }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+          MODE: ${{ steps.resolve.outputs.mode }}
+          PUBLISHED: ${{ steps.crate.outputs.published }}
+        run: |
+          {
+            echo "### Preflight"
+            echo ""
+            echo "| field | value |"
+            echo "| --- | --- |"
+            echo "| version | \`${VERSION}\` |"
+            echo "| tag | \`${TAG}\` |"
+            echo "| mode | \`${MODE}\` |"
+            echo "| on crates.io already | \`${PUBLISHED:-unknown}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------------
+  # Nothing is built for a release until fmt, clippy and the whole test suite
+  # pass. Self-contained on purpose: this must not depend on the test workflow.
+  # ---------------------------------------------------------------------------
+  gate:
+    needs: preflight
+    if: needs.preflight.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preflight.outputs.source_ref || github.ref }}
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: gate
+
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxrandr-dev
+
+      - name: Formatting
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --all-targets
+
+  # ---------------------------------------------------------------------------
+  # Every artifact, on every mode that builds. `full` also creates the GitHub
+  # release; `build-only` stops at the workflow artifact, so the pipeline can be
+  # proven end to end before a tag exists.
+  # ---------------------------------------------------------------------------
+  build-and-release:
+    needs: [preflight, gate]
+    if: needs.preflight.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.preflight.outputs.version }}
+      TAG: ${{ needs.preflight.outputs.tag }}
+      MODE: ${{ needs.preflight.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preflight.outputs.source_ref || github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -34,135 +276,259 @@ jobs:
             x86_64-pc-windows-gnu
             aarch64-unknown-linux-gnu
 
+      - name: Cache packaging tools
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: packaging
+          cache-bin: "true"
+
       - name: Install system dependencies
-        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxrandr-dev zip rpm gcc-aarch64-linux-gnu
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxrandr-dev zip rpm gcc-mingw-w64-x86-64
 
       - name: Install packaging tools
         run: |
-          cargo install cargo-deb
-          cargo install cross
+          cargo install --locked --version "$CARGO_DEB_VERSION" cargo-deb
+          cargo install --locked --version "$CROSS_VERSION" cross
+          cargo deb --version
+          cross --version
 
       - name: Build for Linux [x86_64]
         run: |
           cargo build --release --target-dir target/linux
           mkdir -p dist
           cp target/linux/release/infors dist/infors
-          tar -czvf dist/infors-${{ env.VERSION }}-linux-x86_64.tar.gz -C dist infors
+          reported=$(dist/infors --version)
+          if [ "$reported" != "infors ${VERSION}" ]; then
+            echo "::error::binary reports '${reported}', expected 'infors ${VERSION}'"
+            exit 1
+          fi
+          tar -czvf "dist/infors-${VERSION}-linux-x86_64.tar.gz" -C dist infors
           rm dist/infors
 
       - name: Build for Linux [aarch64]
         run: |
           cross build --release --target aarch64-unknown-linux-gnu --target-dir target/aarch64
           cp target/aarch64/aarch64-unknown-linux-gnu/release/infors dist/infors
-          cd dist && tar -czvf infors-${{ env.VERSION }}-linux-aarch64.tar.gz infors && rm infors && cd ..
+          tar -czvf "dist/infors-${VERSION}-linux-aarch64.tar.gz" -C dist infors
+          rm dist/infors
 
       - name: Build .deb package [x86_64]
         run: |
           cargo deb
-          mv target/debian/*.deb dist/infors-${{ env.VERSION }}-debian-x86_64.deb
+          mv target/debian/*.deb "dist/infors-${VERSION}-debian-x86_64.deb"
 
       - name: Build .deb package [aarch64]
         run: |
           cross build --release --target aarch64-unknown-linux-gnu
           cargo deb --no-build --no-strip --target aarch64-unknown-linux-gnu
-          cp target/aarch64-unknown-linux-gnu/debian/*.deb dist/infors-${{ env.VERSION }}-debian-aarch64.deb
+          cp target/aarch64-unknown-linux-gnu/debian/*.deb "dist/infors-${VERSION}-debian-aarch64.deb"
 
       - name: Build .rpm package [x86_64]
         run: |
-          VER="${VERSION#v}"
           mkdir -p "$HOME/rpmbuild/SOURCES" "$HOME/rpmbuild/SPECS"
-          git archive --format=tar.gz --prefix="infors-$VER/" \
-            -o "$HOME/rpmbuild/SOURCES/v$VER.tar.gz" HEAD
+          git archive --format=tar.gz --prefix="infors-${VERSION}/" \
+            -o "$HOME/rpmbuild/SOURCES/v${VERSION}.tar.gz" HEAD
           cp infors.spec "$HOME/rpmbuild/SPECS/"
           rpmbuild -ba "$HOME/rpmbuild/SPECS/infors.spec" \
             --define "debug_package %{nil}" \
             --nodeps
-          cp "$HOME"/rpmbuild/RPMS/x86_64/*.rpm dist/infors-${{ env.VERSION }}-rhel-x86_64.rpm
-
-      # - name: Build .rpm package [aarch64]
-      #   run: |
-      #     cross build --release --target aarch64-unknown-linux-gnu
-      #     cargo rpm build --target aarch64-unknown-linux-gnu --no-build
-      #     cp target/aarch64-unknown-linux-gnu/release/rpmbuild/RPMS/aarch64/*.rpm dist/infors-${{ env.VERSION }}-rhel-aarch64.rpm
+          cp "$HOME"/rpmbuild/RPMS/x86_64/*.rpm "dist/infors-${VERSION}-rhel-x86_64.rpm"
 
       - name: Build for Windows [x86_64]
         run: |
-          sudo apt-get install -y gcc-mingw-w64-x86-64
           cargo build --release --target x86_64-pc-windows-gnu --target-dir target/windows
-          cp target/windows/x86_64-pc-windows-gnu/release/infors.exe dist/infors-${{ env.VERSION }}-windows-x86_64.exe
-          cd dist && zip infors-${{ env.VERSION }}-windows-x86_64.zip infors-${{ env.VERSION }}-windows-x86_64.exe && cd ..
+          cp target/windows/x86_64-pc-windows-gnu/release/infors.exe \
+            "dist/infors-${VERSION}-windows-x86_64.exe"
+          cd dist
+          zip "infors-${VERSION}-windows-x86_64.zip" "infors-${VERSION}-windows-x86_64.exe"
+          cd ..
+
+      - name: Verify artifacts
+        run: |
+          set -euo pipefail
+          deb_count=$(find dist -maxdepth 1 -name '*.deb' | wc -l)
+          if [ "$deb_count" -ne 2 ]; then
+            echo "::error::expected 2 .deb packages, found ${deb_count}"
+            exit 1
+          fi
+          ls -l dist
+
+          work=$(mktemp -d)
+          tar -xzf "dist/infors-${VERSION}-linux-x86_64.tar.gz" -C "$work"
+          file "$work/infors" | grep -q 'x86-64' || { echo "::error::linux x86_64 tarball does not hold an x86-64 binary"; exit 1; }
+          rm -rf "$work"; work=$(mktemp -d)
+          tar -xzf "dist/infors-${VERSION}-linux-aarch64.tar.gz" -C "$work"
+          file "$work/infors" | grep -q 'aarch64' || { echo "::error::linux aarch64 tarball does not hold an aarch64 binary"; exit 1; }
+          rm -rf "$work"
+
+          file "dist/infors-${VERSION}-windows-x86_64.exe" | grep -qi 'PE32+' || { echo "::error::windows asset is not a 64-bit PE executable"; exit 1; }
+
+          dpkg-deb --info "dist/infors-${VERSION}-debian-x86_64.deb" | grep -q 'Architecture: amd64'
+          dpkg-deb --info "dist/infors-${VERSION}-debian-aarch64.deb" | grep -q 'Architecture: arm64'
+          rpm -qpi "dist/infors-${VERSION}-rhel-x86_64.rpm" | grep -q "Version *: ${VERSION}"
 
       - name: Generate checksums
         run: |
           cd dist
-          sha256sum * > SHA256SUMS.txt
-          cd ..
+          sha256sum ./* > SHA256SUMS.txt
+          sha256sum --check --strict SHA256SUMS.txt
+          cat SHA256SUMS.txt
 
-      - name: Generate Release Notes
+      - name: Generate release notes
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
-          echo "# 🐧 infors ${VERSION}" > dist/RELEASE-NOTES.md
-          echo "" >> dist/RELEASE-NOTES.md
-          echo "## 📦 Available Downloads" >> dist/RELEASE-NOTES.md
-          echo "" >> dist/RELEASE-NOTES.md
-          echo "| File | Platform | Format | Install Instructions |" >> dist/RELEASE-NOTES.md
-          echo "|------|----------|--------|----------------------|" >> dist/RELEASE-NOTES.md
+          set -euo pipefail
+          notes=dist/RELEASE-NOTES.md
+          dl="${REPO_URL}/releases/download/${TAG}"
 
-          echo "| [infors-${VERSION}-linux-x86_64.tar.gz](https://github.com/Unanimous-Inc/infors/releases/download/${VERSION}/infors-${VERSION}-linux-x86_64.tar.gz) | Linux (x86_64) | tar.gz | \`tar -xzvf\` and run \`./infors\` |" >> dist/RELEASE-NOTES.md
-          echo "| [infors-${VERSION}-linux-aarch64.tar.gz](https://github.com/Unanimous-Inc/infors/releases/download/${VERSION}/infors-${VERSION}-linux-aarch64.tar.gz) | Linux (ARM64) | tar.gz | \`tar -xzvf\` and run \`./infors\` |" >> dist/RELEASE-NOTES.md
-
-          echo "| [infors-${VERSION}-debian-x86_64.deb](https://github.com/Unanimous-Inc/infors/releases/download/${VERSION}/infors-${VERSION}-debian-x86_64.deb) | Debian/Ubuntu (x86_64) | .deb | \`sudo dpkg -i\` |" >> dist/RELEASE-NOTES.md
-          echo "| [infors-${VERSION}-debian-aarch64.deb](https://github.com/Unanimous-Inc/infors/releases/download/${VERSION}/infors-${VERSION}-debian-aarch64.deb) | Debian/Ubuntu (ARM64) | .deb | \`sudo dpkg -i\` |" >> dist/RELEASE-NOTES.md
-
-          echo "| [infors-${VERSION}-rhel-x86_64.rpm](https://github.com/Unanimous-Inc/infors/releases/download/${VERSION}/infors-${VERSION}-rhel-x86_64.rpm) | RHEL/CentOS/Fedora (x86_64) | .rpm | \`sudo rpm -i\` |" >> dist/RELEASE-NOTES.md
-
-          echo "| [infors-${VERSION}-windows-x86_64.zip](https://github.com/Unanimous-Inc/infors/releases/download/${VERSION}/infors-${VERSION}-windows-x86_64.zip) | Windows (x86_64) | .zip | Extract and run \`infors-${VERSION}-windows-x86_64.exe\` |" >> dist/RELEASE-NOTES.md
-          echo "| [infors-${VERSION}-windows-x86_64.exe](https://github.com/Unanimous-Inc/infors/releases/download/${VERSION}/infors-${VERSION}-windows-x86_64.exe) | Windows (x86_64) | .exe | run \`infors-${VERSION}-windows-x86_64.exe\` |" >> dist/RELEASE-NOTES.md
-
-          echo "" >> dist/RELEASE-NOTES.md
-          echo "## 🔐 Checksums" >> dist/RELEASE-NOTES.md
-          echo '```' >> dist/RELEASE-NOTES.md
-          cat dist/SHA256SUMS.txt >> dist/RELEASE-NOTES.md
-          echo '```' >> dist/RELEASE-NOTES.md
+          {
+            echo "# infors ${VERSION}"
+            echo ""
+            echo "## Downloads"
+            echo ""
+            echo "| File | Platform | Format | Install |"
+            echo "|------|----------|--------|---------|"
+            echo "| [infors-${VERSION}-linux-x86_64.tar.gz](${dl}/infors-${VERSION}-linux-x86_64.tar.gz) | Linux (x86_64) | tar.gz | \`tar -xzf\` and run \`./infors\` |"
+            echo "| [infors-${VERSION}-linux-aarch64.tar.gz](${dl}/infors-${VERSION}-linux-aarch64.tar.gz) | Linux (ARM64) | tar.gz | \`tar -xzf\` and run \`./infors\` |"
+            echo "| [infors-${VERSION}-debian-x86_64.deb](${dl}/infors-${VERSION}-debian-x86_64.deb) | Debian/Ubuntu (x86_64) | .deb | \`sudo dpkg -i\` |"
+            echo "| [infors-${VERSION}-debian-aarch64.deb](${dl}/infors-${VERSION}-debian-aarch64.deb) | Debian/Ubuntu (ARM64) | .deb | \`sudo dpkg -i\` |"
+            echo "| [infors-${VERSION}-rhel-x86_64.rpm](${dl}/infors-${VERSION}-rhel-x86_64.rpm) | RHEL/CentOS/Fedora (x86_64) | .rpm | \`sudo rpm -i\` |"
+            echo "| [infors-${VERSION}-windows-x86_64.zip](${dl}/infors-${VERSION}-windows-x86_64.zip) | Windows (x86_64) | .zip | Extract and run |"
+            echo "| [infors-${VERSION}-windows-x86_64.exe](${dl}/infors-${VERSION}-windows-x86_64.exe) | Windows (x86_64) | .exe | Run directly |"
+            echo ""
+            echo "Also on [crates.io](https://crates.io/crates/infors): \`cargo install infors\`."
+            echo ""
+            echo "## Checksums"
+            echo ""
+            echo '```'
+            cat dist/SHA256SUMS.txt
+            echo '```'
+          } > "$notes"
+          cat "$notes"
 
       - name: Generate CHANGELOG.md
         run: |
-          echo "## Changes in ${{ env.VERSION }}" > dist/CHANGELOG.md
-          echo "" >> dist/CHANGELOG.md
-          # The current tag is checked out, so look for the previous one from its parent.
-          PREV=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
-          if [ -n "$PREV" ]; then
-            git log --pretty=format:"- %s (%h)" "$PREV"..HEAD >> dist/CHANGELOG.md
-          else
-            git log --pretty=format:"- %s (%h)" >> dist/CHANGELOG.md
-          fi
+          set -euo pipefail
+          {
+            echo "## Changes in ${VERSION}"
+            echo ""
+            # The released commit is checked out, so look for the previous tag from its parent.
+            prev=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
+            if [ -n "$prev" ]; then
+              echo "Since \`${prev}\`:"
+              echo ""
+              git log --pretty=format:"- %s (%h)" "${prev}..HEAD"
+            else
+              git log --pretty=format:"- %s (%h)"
+            fi
+            echo ""
+          } > dist/CHANGELOG.md
+          cat dist/CHANGELOG.md
 
-      - name: Upload Release Assets
+      - name: Upload artifacts (all modes)
+        uses: actions/upload-artifact@v4
+        with:
+          name: infors-${{ needs.preflight.outputs.version }}-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Create GitHub release
+        if: needs.preflight.outputs.mode == 'full'
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*
-          generate_release_notes: true
+          tag_name: ${{ needs.preflight.outputs.tag }}
+          name: ${{ needs.preflight.outputs.tag }}
           body_path: dist/RELEASE-NOTES.md
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: dist/*
         env:
-          GITHUB_TOKEN: ${{ secrets.GH_PAT }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  # ---------------------------------------------------------------------------
+  # crates.io. The same registry check as preflight is the skip: a version that
+  # is already there makes this job a clean no-op instead of a duplicate upload.
+  # A failed publish is retried with workflow_dispatch mode=publish-only, no new
+  # tag needed.
+  # ---------------------------------------------------------------------------
   publish-crate:
-    needs: build-and-release
+    needs: [preflight, build-and-release]
+    if: |
+      always()
+      && needs.preflight.result == 'success'
+      && needs.preflight.outputs.publish == 'true'
+      && (needs.build-and-release.result == 'success' || needs.build-and-release.result == 'skipped')
     runs-on: ubuntu-latest
-
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.preflight.outputs.version }}
+      TAG: ${{ needs.preflight.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preflight.outputs.source_ref }}
+          persist-credentials: false
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Publish to crates.io
+      - name: Skip if the version is already on crates.io
+        id: already
+        run: |
+          set -uo pipefail
+          set +e
+          .github/scripts/crate-version-published.sh infors "$VERSION"
+          rc=$?
+          set -e
+          case "$rc" in
+            0)
+              echo "::notice::infors ${VERSION} is already on crates.io - skipping the upload, nothing to do."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              ;;
+            1)
+              echo "skip=false" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              exit "$rc"
+              ;;
+          esac
+
+      - name: Require a registry token
+        if: steps.already.outputs.skip != 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: |
-          VERSION=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
-          PUBLISHED=$(cargo search infors --limit 1 | sed -n 's/^infors = "\([^"]*\)".*/\1/p')
-          if [ "$VERSION" = "$PUBLISHED" ]; then
-            echo "infors $VERSION is already on crates.io; skipping"
-            exit 0
+          if [ -z "${CARGO_REGISTRY_TOKEN:-}" ]; then
+            echo "::error::CARGO_REGISTRY_TOKEN is not set. Add it as a repository secret, then retry with workflow_dispatch mode=publish-only."
+            exit 1
           fi
-          cargo publish
+
+      - name: Publish to crates.io
+        if: steps.already.outputs.skip != 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: cargo publish --locked
+
+      - name: Confirm the publish is visible on crates.io
+        if: steps.already.outputs.skip != 'true'
+        run: |
+          for _ in $(seq 1 10); do
+            set +e
+            .github/scripts/crate-version-published.sh infors "$VERSION"
+            rc=$?
+            set -e
+            case "$rc" in
+              0)
+                echo "infors ${VERSION} is live on crates.io"
+                exit 0
+                ;;
+              1) sleep 6 ;;
+              *) exit "$rc" ;;
+            esac
+          done
+          echo "::warning::cargo publish succeeded but crates.io does not list ${VERSION} yet; the registry may still be catching up."
