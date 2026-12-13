@@ -55,7 +55,7 @@ jobs:
       publish: ${{ steps.resolve.outputs.publish }}
       mode: ${{ steps.resolve.outputs.mode }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -233,7 +233,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.preflight.outputs.source_ref || github.ref }}
           persist-credentials: false
@@ -274,7 +274,7 @@ jobs:
       TAG: ${{ needs.preflight.outputs.tag }}
       MODE: ${{ needs.preflight.outputs.mode }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.preflight.outputs.source_ref || github.ref }}
           fetch-depth: 0
@@ -440,7 +440,7 @@ jobs:
           cat dist/CHANGELOG.md
 
       - name: Upload artifacts (all modes)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: infors-${{ needs.preflight.outputs.version }}-dist
           path: dist/
@@ -480,7 +480,7 @@ jobs:
       VERSION: ${{ needs.preflight.outputs.version }}
       TAG: ${{ needs.preflight.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.preflight.outputs.source_ref }}
           persist-credentials: false
