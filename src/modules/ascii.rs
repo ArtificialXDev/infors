@@ -1,12 +1,32 @@
+/// Returns the bundled ASCII art for a distro name, id or alias.
+///
+/// Unknown names and the `generic` fallback both render the Tux logo. A `_small`
+/// request for a distro that ships no small variant falls back to its full art
+/// rather than to Tux.
 pub fn get_builtin_ascii_art(ascii_distro: &str) -> &'static str {
-    let mut small_size = false;
+    let art = builtin_art(ascii_distro);
+    if std::ptr::eq(art, DEFAULT) {
+        let lowered = ascii_distro.to_lowercase();
+        if let Some(stripped) = lowered
+            .strip_suffix("_small")
+            .or_else(|| lowered.strip_suffix("-small"))
+        {
+            return builtin_art(stripped);
+        }
+    }
+    art
+}
 
-    let dist = if let Some(stripped) = ascii_distro.strip_suffix("_small") {
-        small_size = true;
-        stripped.to_lowercase()
-    } else {
-        ascii_distro.to_lowercase()
+fn builtin_art(ascii_distro: &str) -> &'static str {
+    let lowered = ascii_distro.to_lowercase();
+    let (dist, small_size) = match lowered
+        .strip_suffix("_small")
+        .or_else(|| lowered.strip_suffix("-small"))
+    {
+        Some(stripped) => (stripped, true),
+        None => (lowered.as_str(), false),
     };
+    let dist = crate::modules::distros::normalize_key(dist);
 
     if dist.contains("windows") {
         if dist.contains("11") {
@@ -28,6 +48,8 @@ pub fn get_builtin_ascii_art(ascii_distro: &str) -> &'static str {
 
         ("android", true) => ANDROID_SMALL,
         ("android", false) => ANDROID,
+
+        ("termux", _) => TERMUX,
 
         ("amazon", true) => AMAZON_SMALL,
         ("amazon", false) => AMAZON,
@@ -62,6 +84,8 @@ pub fn get_builtin_ascii_art(ascii_distro: &str) -> &'static str {
         ("archmerge", _) => ARCH_MERGE,
 
         ("artix", _) => ARTIX,
+
+        ("asahi", _) => ASAHI,
 
         ("arya", _) => ARYA,
 
@@ -99,6 +123,8 @@ pub fn get_builtin_ascii_art(ascii_distro: &str) -> &'static str {
 
         ("clearos", _) => CLEAROS,
 
+        ("cachyos", _) | ("cachy", _) | ("cachy os", _) => CACHYOS,
+
         ("centos", true) => CENTOS_SMALL,
         ("centos", false) => CENTOS,
 
@@ -116,7 +142,8 @@ pub fn get_builtin_ascii_art(ascii_distro: &str) -> &'static str {
         ("clear linux os", _)
         | ("clearlinuxos", _)
         | ("clear_linux", _)
-        | ("clear_linux_os", _) => CLEAR_OS,
+        | ("clear_linux_os", _)
+        | ("clear-linux", _) => CLEAR_OS,
 
         ("clover", _) => CLOVER,
 
@@ -156,6 +183,8 @@ pub fn get_builtin_ascii_art(ascii_distro: &str) -> &'static str {
 
         ("drauger", _) => DRAUGER,
 
+        ("edubuntu", _) => UBUNTU,
+
         ("elementary", true) => ELEMENTARY_SMALL,
         ("elementary", false) => ELEMENTARY,
 
@@ -184,13 +213,23 @@ pub fn get_builtin_ascii_art(ascii_distro: &str) -> &'static str {
 
         ("garuda", _) => GARUDA,
 
+        ("gentoo", true) => GENTOO_SMALL,
+        ("gentoo", false) => GENTOO,
+
+        ("guix", true) => GUIX_SMALL,
+        ("guix", false) | ("guix system", false) => GUIX,
+
         ("hash", _) => HASH,
 
         ("kali", _) => KALI,
 
-        ("kde", _) => KDE,
+        ("bazzite", _) => BAZZITE,
+
+        ("kde", _) | ("kde-neon", _) | ("kdeneon", _) | ("neon", _) => KDE,
 
         ("kubuntu", _) => KUBUNTU,
+
+        ("lubuntu", _) => LUBUNTU,
 
         ("linuxmint", true) | ("mint", true) | ("linux mint", true) => LINUXMINT_SMALL,
         ("linuxmint", false) | ("mint", false) | ("linux mint", false) => LINUXMINT,
@@ -203,35 +242,66 @@ pub fn get_builtin_ascii_art(ascii_distro: &str) -> &'static str {
         ("manjaro", true) => MANJARO_SMALL,
         ("manjaro", false) => MANJARO,
 
-        ("mx", true) => MX_SMALL,
-        ("mx", false) => MX,
+        ("mx", true) | ("mx-linux", true) => MX_SMALL,
+        ("mx", false) | ("mx-linux", false) => MX,
 
         ("nixos", true) => NIXOS_SMALL,
         ("nixos", false) => NIXOS,
 
         ("opensuse", true) | ("suse", true) => OPENSUSE_SMALL,
         ("opensuse", false) | ("open suse", false) | ("suse", false) => OPENSUSE,
-        ("opensuse leap", _) | ("opensuse_leap", _) => OPENSUSE_LEAP,
-        ("opensuse tumbleweed", _) | ("opensuse_tumbleweed", _) => OPENSUSE_TUMBLEWEED,
+        ("opensuse leap", _) | ("opensuse_leap", _) | ("opensuse-leap", _) => OPENSUSE_LEAP,
+        ("opensuse tumbleweed", _) | ("opensuse_tumbleweed", _) | ("opensuse-tumbleweed", _) => {
+            OPENSUSE_TUMBLEWEED
+        }
+
+        ("sles", _) | ("suse linux enterprise", _) | ("sled", _) => SUSE,
+
+        ("nobara", _) => NOBARA,
 
         ("omarchy", _) => OMARCHY,
+
+        ("oracle", _) | ("ol", _) => ORACLE,
 
         ("parch", _) | ("parch linux", _) => PARCH,
 
         ("parrot", _) | ("parrot linux", _) => PARROT,
 
-        ("popos", true) | ("pop_os", true) => POP_OS_SMALL,
-        ("popos", false) | ("pop_os", false) | ("pop!_os", false) => POP_OS,
+        ("pop", true) | ("popos", true) | ("pop_os", true) | ("pop-os", true) => POP_OS_SMALL,
+        ("pop", false) | ("popos", false) | ("pop_os", false) | ("pop-os", false) => POP_OS,
+
+        ("amzn", _) | ("amazon linux", _) | ("amazonlinux", _) => AMAZON,
+
+        ("raspbian", true) | ("raspberry pi os", true) => RASPBIAN_SMALL,
+        ("raspbian", false) | ("raspberry pi os", false) => RASPBIAN,
 
         ("redhat", _) | ("red hat", _) | ("rhel", _) => REDHAT,
 
         ("rocky", true) => ROCKY_SMALL,
         ("rocky", false) => ROCKY,
 
+        ("slackware", true) | ("slackware64", true) => SLACKWARE_SMALL,
+        ("slackware", false) | ("slackware64", false) => SLACKWARE,
+
+        ("solus", _) => SOLUS,
+
+        ("steamos", _) | ("steam os", _) => STEAMOS,
+
         ("tails", _) => TAILS,
 
         ("ubuntu", true) => UBUNTU_SMALL,
         ("ubuntu", false) => UBUNTU,
+
+        ("ubuntu mate", _) | ("ubuntu-mate", _) => UBUNTU_MATE,
+        ("ubuntu budgie", _) | ("ubuntu-budgie", _) => UBUNTU_BUDGIE,
+        ("ubuntu studio", _) | ("ubuntu-studio", _) => UBUNTU_STUDIO,
+        ("ubuntu kylin", _) | ("ubuntu-kylin", _) => UBUNTU_KYLIN,
+        ("ubuntu unity", _) | ("ubuntu-unity", _) => UBUNTU_UNITY,
+
+        ("void", true) | ("void linux", true) => VOID_SMALL,
+        ("void", false) | ("void linux", false) => VOID,
+
+        ("xubuntu", _) => XUBUNTU,
 
         ("zorin", _) => ZORIN,
 
@@ -241,6 +311,11 @@ pub fn get_builtin_ascii_art(ascii_distro: &str) -> &'static str {
 
         _ => DEFAULT,
     }
+}
+
+/// True when `key` resolves to art of its own rather than the generic Tux.
+pub fn has_builtin_logo(key: &str) -> bool {
+    !std::ptr::eq(get_builtin_ascii_art(key), DEFAULT)
 }
 
 const DEFAULT: &str = r#"${c2}        #####
@@ -2317,3 +2392,434 @@ const WINDOWS_11: &str = r#"${c1}███████████████�
 ████████████████  ████████████████
 ████████████████  ████████████████
 ████████████████  ████████████████"#;
+
+// Art below is derived from the MIT-licensed neofetch and fastfetch logo sets,
+// except NOBARA, BAZZITE and TERMUX, which are drawn for this project because
+// neither set ships an accurate mark for them.
+
+const ASAHI: &str = r#"                   ##  ${c2}**
+                ${c1}*####${c2}****.
+                  ${c1}###${c2},
+               ${c3}...,${c1}/#${c3},,,..
+          ${c3}/*,,,,,,,,${c1}*${c3},........${c4},,
+        ${c3},((((((//*,,,,,,,,${c4},......
+       ${c3}((((((((((((((${c5}%..${c4}..........
+     ${c3},(((((((((((((((${c5}@@(${c4}............
+    ${c3}(((((((((((((((((${c5}@@@@/${c4}............
+  ${c3},((((((((((((((((((${c5}@@@@@&*${c4}...........
+ ${c3}((((((((((((((((((((${c5}@@@@@@@&${c4},...........
+${c3}(((((((((((((((((((((${c5}@@@${c6}&%&${c5}@@@%${c4},..........
+ ${c3}/(((((((((((((((((((${c5}@@@${c6}&%%&${c5}@@@@(${c4}........
+    ${c3},((((((((((((((((${c5}@@@${c6}&&${c5}@@&/&@@@/${c4}..
+        ${c3}/((((((((((((${c5}@@@@@@/${c4}.../&&
+           ${c3}.(((((((((${c5}@@@@(${c4}....
+               ${c3}/(((((${c5}@@#${c4}...
+                  ${c3}.((${c4}&,"#;
+
+const CACHYOS: &str = r#"           ${c3}.${c1}-------------------------:
+          .${c2}+=${c1}========================.
+         :${c2}++${c1}===${c2}++===${c1}===============-       :${c2}++${c1}-
+        :${c2}*++${c1}====${c2}+++++==${c1}===========-        .==:
+       -${c2}*+++${c1}=====${c2}+***++=${c1}=========:
+      =${c2}*++++=${c1}=======------------:
+     =${c2}*+++++=${c1}====-                     ${c3}...${c1}
+   .${c2}+*+++++${c1}=-===:                    .${c2}=+++=${c1}:
+  :${c2}++++${c1}=====-==:                     -***${c2}**${c1}+
+ :${c2}++=${c1}=======-=.                      .=+**+${c3}.${c1}
+.${c2}+${c1}==========-.                          ${c3}.${c1}
+ :${c2}+++++++${c1}====-                                ${c3}.${c1}--==-${c3}.${c1}
+  :${c2}++${c1}==========.                             ${c3}:${c2}+++++++${c1}${c3}:
+   ${c1}.-===========.                            =*****+*+
+    ${c1}.-===========:                           .+*****+:
+      ${c1}-=======${c2}++++${c1}:::::::::::::::::::::::::-:  ${c3}.${c1}---:
+       :======${c2}++++${c1}====${c2}+++******************=.
+        ${c1}:=====${c2}+++${c1}==========${c2}++++++++++++++*-
+         ${c1}.====${c2}++${c1}==============${c2}++++++++++*-
+          ${c1}.===${c2}+${c1}==================${c2}+++++++:
+           ${c1}.-=======================${c2}+++:
+             ${c3}.........................."#;
+
+const GENTOO: &str = r#"${c1}         -/oyddmdhs+:.
+     -o${c2}dNMMMMMMMMNNmhy+${c1}-`
+   -y${c2}NMMMMMMMMMMMNNNmmdhy${c1}+-
+ `o${c2}mMMMMMMMMMMMMNmdmmmmddhhy${c1}/`
+ om${c2}MMMMMMMMMMMN${c1}hhyyyo${c2}hmdddhhhd${c1}o`
+.y${c2}dMMMMMMMMMMd${c1}hs++so/s${c2}mdddhhhhdm${c1}+`
+ oy${c2}hdmNMMMMMMMN${c1}dyooy${c2}dmddddhhhhyhN${c1}d.
+  :o${c2}yhhdNNMMMMMMMNNNmmdddhhhhhyym${c1}Mh
+    .:${c2}+sydNMMMMMNNNmmmdddhhhhhhmM${c1}my
+       /m${c2}MMMMMMNNNmmmdddhhhhhmMNh${c1}s:
+    `o${c2}NMMMMMMMNNNmmmddddhhdmMNhs${c1}+`
+  `s${c2}NMMMMMMMMNNNmmmdddddmNMmhs${c1}/.
+ /N${c2}MMMMMMMMNNNNmmmdddmNMNdso${c1}:`
++M${c2}MMMMMMNNNNNmmmmdmNMNdso${c1}/-
+yM${c2}MNNNNNNNmmmmmNNMmhs+/${c1}-`
+/h${c2}MMNNNNNNNNMNdhs++/${c1}-`
+`/${c2}ohdmmddhys+++/:${c1}.`
+  `-//////:--."#;
+
+const GENTOO_SMALL: &str = r#"${c1} _-----_
+(       \\
+\    0   \\
+${c2} \        )
+ /      _/
+(     _-
+\____-"#;
+
+const GUIX: &str = r#"${c1} ..                             `.
+ `--..```..`           `..```..--`
+   .-:///-:::.       `-:::///:-.
+      ````.:::`     `:::.````
+           -//:`    -::-
+            ://:   -::-
+            `///- .:::`
+             -+++-:::.
+              :+/:::-
+              `-....`"#;
+
+const GUIX_SMALL: &str = r#"${c1}|.__          __.|
+|__ \\        / __|
+   \\ \\      / /
+    \\ \\    / /
+     \\ \\  / /
+      \\ \\/ /
+       \\__/"#;
+
+const LUBUNTU: &str = r#"           `.:/ossyyyysso/:.
+        `.:yyyyyyyyyyyyyyyyyy:.`
+      .:yyyyyyyyyyyyyyyyyyyyyyyy:.
+    .:yyyyyyyyyyyyyyyyyyyyyyyyyyyy:.
+   -yyyyyyyyyyyyyy${c2}+hNMMMNh+${c1}yyyyyyyyy-
+  :yy${c2}mNy+${c1}yyyyyyyy${c2}+Nmso++smMdhyysoo+${c1}yy:
+ -yy${c2}+MMMmmy${c1}yyyyyy${c2}hh${c1}yyyyyyyyyyyyyyyyyyy-
+.yyyy${c2}NMN${c1}yy${c2}shhs${c1}yyy${c2}+o${c1}yyyyyyyyyyyyyyyyyyyy.
+:yyyy${c2}oNM+${c1}yyyy${c2}+sso${c1}yyyyyyy${c2}ss${c1}yyyyyyyyyyyyy:
+:yyyyy${c2}+dNs${c1}yyyyyyy${c2}++${c1}yyyyy${c2}oN+${c1}yyyyyyyyyyyy:
+:yyyyy${c2}oMMmhysso${c1}yyyyyyyyyy${c2}mN+${c1}yyyyyyyyyyy:
+:yyyyyy${c2}hMm${c1}yyyyy${c2}+++${c1}yyyyyyy${c2}+MN${c1}yyyyyyyyyyy:
+.yyyyyyy${c2}ohmy+${c1}yyyyyyyyyyyyy${c2}NMh${c1}yyyyyyyyyy.
+ -yyyyyyyyyy${c2}++${c1}yyyyyyyyyyyy${c2}MMh${c1}yyyyyyyyy-
+  :yyyyyyyyyyyyyyyyyyyyy${c2}+mMN+${c1}yyyyyyyy:
+   -yyyyyyyyyyyyyyyyy${c2}+sdMMd+${c1}yyyyyyyy-
+    .:yyyyyyyyy${c2}hmdmmNMNdy+${c1}yyyyyyyy:.
+      .:yyyyyyy${c2}my${c1}yyyyyyyyyyyyyyy:.
+        `.:yyyy${c2}s${c1}yyyyyyyyyyyyy:.`
+           `.:/oosyyyysso/:.`"#;
+
+const ORACLE: &str = r#"      `-/+++++++++++++++++/-.`
+   `/syyyyyyyyyyyyyyyyyyyyyyys/.
+  :yyyyo/-...............-/oyyyy/
+ /yyys-                     .oyyy+
+.yyyy`                       `syyy-
+:yyyo                         /yyy/
+.yyyy`                       `syyy-
+ /yyys.                     .oyyyo
+  /yyyyo:-...............-:oyyyy/`
+   `/syyyyyyyyyyyyyyyyyyyyyyys+.
+     `.:/+ooooooooooooooo+/:.`"#;
+
+const RASPBIAN: &str = r#"${c1}  `.::///+:/-.        --///+//-:``
+ `+oooooooooooo:   `+oooooooooooo:
+  /oooo++//ooooo:  ooooo+//+ooooo.
+  `+ooooooo:-:oo-  +o+::/ooooooo:
+   `:oooooooo+``    `.oooooooo+-
+     `:++ooo/.        :+ooo+/.`
+        ${c2}...`  `.----.` ``..
+     .::::-``:::::::::.`-:::-`
+    -:::-`   .:::::::-`  `-:::-
+   `::.  `.--.`  `` `.---.``.::`
+       .::::::::`  -::::::::` `
+ .::` .:::::::::- `::::::::::``::.
+-:::` ::::::::::.  ::::::::::.`:::-
+::::  -::::::::.   `-::::::::  ::::
+-::-   .-:::-.``....``.-::-.   -::-
+ .. ``       .::::::::.     `..`..
+   -:::-`   -::::::::::`  .:::::`
+   :::::::` -::::::::::` :::::::.
+   .:::::::  -::::::::. ::::::::
+    `-:::::`   ..--.`   ::::::.
+      `...`  `...--..`  `...`
+            .::::::::::
+             `.-::::-`"#;
+
+const RASPBIAN_SMALL: &str = r#"${c1}   ..    ,.
+  :oo: .:oo:
+  'o\\o o/o:
+${c2} :: . :: . ::
+:: :::  ::: ::
+:'  '',.''  ':
+ ::: :::: :::
+ ':,  ''  ,:'
+   ' ~::~ '"#;
+
+const SLACKWARE: &str = r#"                  :::::::::
+            :::::::::::::::::::
+         :::::::::::::::::::::::::
+       ::::::::${c2}cllcccccllllllll${c1}::::::
+    :::::::::${c2}lc               dc${c1}:::::::
+   ::::::::${c2}cl   clllccllll    oc${c1}:::::::::
+  :::::::::${c2}o   lc${c1}::::::::${c2}co   oc${c1}::::::::::
+ ::::::::::${c2}o    cccclc${c1}:::::${c2}clcc${c1}::::::::::::
+ :::::::::::${c2}lc        cclccclc${c1}:::::::::::::
+::::::::::::::${c2}lcclcc          lc${c1}::::::::::::
+::::::::::${c2}cclcc${c1}:::::${c2}lccclc     oc${c1}:::::::::::
+::::::::::${c2}o    l${c1}::::::::::${c2}l    lc${c1}:::::::::::
+ :::::${c2}cll${c1}:${c2}o     clcllcccll     o${c1}:::::::::::
+ :::::${c2}occ${c1}:${c2}o                  clc${c1}:::::::::::
+  ::::${c2}ocl${c1}:${c2}ccslclccclclccclclc${c1}:::::::::::::
+   :::${c2}oclcccccccccccccllllllllllllll${c1}:::::
+    ::${c2}lcc1lcccccccccccccccccccccccco${c1}::::
+      ::::::::::::::::::::::::::::::::
+        ::::::::::::::::::::::::::::
+           ::::::::::::::::::::::
+                ::::::::::::"#;
+
+const SLACKWARE_SMALL: &str = r#"${c1}   ________
+  /  ______|
+  | |______
+  \\______  \\
+   ______| |
+| |________/
+|____________"#;
+
+const SOLUS: &str = r#"${c2}            -```````````
+          `-+/------------.`
+       .---:mNo---------------.
+     .-----yMMMy:---------------.
+   `------oMMMMMm/----------------`
+  .------/MMMMMMMN+----------------.
+ .------/NMMMMMMMMm-+/--------------.
+`------/NMMMMMMMMMN-:mh/-------------`
+.-----/NMMMMMMMMMMM:-+MMd//oso/:-----.
+-----/NMMMMMMMMMMMM+--mMMMh::smMmyo:--
+----+NMMMMMMMMMMMMMo--yMMMMNo-:yMMMMd/.
+.--oMMMMMMMMMMMMMMMy--yMMMMMMh:-yMMMy-`
+`-sMMMMMMMMMMMMMMMMh--dMMMMMMMd:/Ny+y.
+`-/+osyhhdmmNNMMMMMm-/MMMMMMMmh+/ohm+
+  .------------:://+-/++++++${c1}oshddys:
+   -hhhhyyyyyyyyyyyhhhhddddhysssso-
+    `:ossssssyysssssssssssssssso:`
+      `:+ssssssssssssssssssss+-
+         `-/+ssssssssssso+/-`
+              `.-----..`"#;
+
+const STEAMOS: &str = r#"${c1}              .,,,,.
+        .,'onNMMMMMNNnn',.
+     .'oNMANKMMMMMMMMMMMNNn'.
+   .'ANMMMMMMMXKNNWWWPFFWNNMNn.
+  ;NNMMMMMMMMMMNWW'' ,.., 'WMMM,
+ ;NMMMMV+##+VNWWW' .+;'':+, 'WMW,
+,VNNWP+${c2}######${c1}+WW,  ${c2}+:    ${c1}:+, +MMM,
+'${c2}+#############,   +.    ,+' ${c1}+NMMM
+${c2}  '*#########*'     '*,,*' ${c1}.+NMMMM.
+${c2}     `'*###*'          ,.,;###${c1}+WNM,
+${c2}         .,;;,      .;##########${c1}+W
+${c2},',.         ';  ,+##############'
+ '###+. :,. .,; ,###############'
+  '####.. `'' .,###############'
+    '#####+++################'
+      '*##################*'
+         ''*##########*''
+              ''''''"#;
+
+const SUSE: &str = r#" kKKKKKd'  Okxol:;,.
+kKKKKKKK0kOKKKKKKKKKKOxo:,
+KKKKKKKKKKKKKKKKKKK0P^,,,^dx:
+KKKKKKKKKKKKKKKKKKk'.oOPPb.'0k.
+KKKKKKKKKKKKKKKKKK: kKx..dd lKd
+KKKKKKKKKKKKOx0KKKd ^0KKKO' kKKc
+KKKKKKKKKKKKK;.;oOKx,..^..;kKKK0.
+KKKKKKKKKKKKK0o;...^cdxxOK0O/^^'
+KKKKKKKKKKKKKKKKK0x;,,......,;od
+kKKKKKKKKKKKKKKKKKKKKKKK00KKOo^
+ kKKKKKOxddxkOO00000Okxoc;''"#;
+
+const UBUNTU_BUDGIE: &str = r#"           ./oydmMMMMMMmdyo/.
+        :smMMMMMMMMMMMhs+:++yhs:
+     `omMMMMMMMMMMMN+`        `odo`
+    /NMMMMMMMMMMMMN-            `sN/
+  `hMMMMmhhmMMMMMMh               sMh`
+ .mMmo-     /yMMMMm`              `MMm.
+ mN/       yMMMMMMMd-              MMMm
+oN-        oMMMMMMMMMms+//+o+:    :MMMMo
+m/          +NMMMMMMMMMMMMMMMMm. :NMMMMm
+M`           .NMMMMMMMMMMMMMMMNodMMMMMMM
+M-            sMMMMMMMMMMMMMMMMMMMMMMMMM
+mm`           mMMMMMMMMMNdhhdNMMMMMMMMMm
+oMm/        .dMMMMMMMMh:      :dMMMMMMMo
+ mMMNyo/:/sdMMMMMMMMM+          sMMMMMm
+ .mMMMMMMMMMMMMMMMMMs           `NMMMm.
+  `hMMMMMMMMMMM.oo+.            `MMMh`
+    /NMMMMMMMMMo                sMN/
+     `omMMMMMMMMy.            :dmo`
+        :smMMMMMMMh+-`   `.:ohs:
+           ./oydmMMMMMMdhyo/."#;
+
+const UBUNTU_KYLIN: &str = r#"${c1}            .__=liiiiiii=__,
+        ._=liiliii|i|i|iiilii=_.
+      _=iiiii|ii|i|ii|i|inwwwzii=,
+    .=liiii|ii|ii|wwww|i${c2}3QWWWW${c1}ziii=,
+   =lii|i|ii|i|${c2}QQQWWWWWm]QWWQD${c1}||iiii=
+  =lii|iiivw${c2}Qm${c1}>3${c2}WWWWWQWQQwwQw${c1}cii|i|ii=
+ =lii|ii|n${c2}QWWWQ${c1}|)i${c2}|i${c1}%i|]${c2}TQWWWWm${c1}|ii|i|i=
+.li|i|i|m${c2}WWWQV${c1}|ii${c2}wmD${c1}|iiii|${c2}TWWWWm${c1}|i|iiii,
+=iii${c2}www|$WQWk${c1}|i${c2}aWWWD${c1}|i|i|ii]${c2}QQWQk${c1}|ii|i|=
+iii${c2}QWWWQz$WW${c1}|i${c2}jQQWQm${c1}w|ii${c2}wW${c1}k|${c2}TTTTY${c1}i|i|iii
+iiI${c2}QWQWWtyQQ${c1}|i|${c2}$WWWWWQWk${c1}||i|i|ii||i|ii|i
+<|i|${c2}TTT|mQQWz${c1}|i${c2}3D${c1}]C|${c2}nD$W${c1}|ii${c2}vWWWWk${c1}||ii|i>
+-|ii|i|i${c2}WWWQw${c1}|${c2}Tt${c1}|i3${c2}T${c1}|${c2}T${c1}|i|${c2}nQWQWDk${c1}|ii|ii`
+ <|i|iii|${c2}VWQWWQ${c1}|i|i|||ii${c2}wmWWQWD${c1}||ii|ii+
+  <|ii|i|i]${c2}$W@${c1}tv${c2}QQQWQQQWWTTHT${c1}1|iii|i|>
+   <|i|ii|ii||v${c2}QWWWQWWW@vmWWWm${c1}|i|i|i>
+    -<|i|ii|ii|i|${c2}TTTTTT${c1}|]${c2}QQWWWC${c1}|ii>`
+      -<|i|ii|i|ii|i|i|ii3${c2}TTT${c1}t|i>`
+         ~<|ii|ii|iiiii|i|||i>~
+            -~~<|ii|i||i>~~`"#;
+
+const UBUNTU_MATE: &str = r#"${c1}            .:/+oossssoo+/:.`
+        `:+ssssssssssssssssss+:`
+      -+sssssssssssssss${c2}y${c1}ssssssss+-
+    .osssssssssssss${c2}yy${c1}ss${c2}mMmh${c1}ssssssso.
+   /sssssssss${c2}ydmNNNmmd${c1}s${c2}mMMMMNdy${c1}sssss/
+ `+ssssssss${c2}hNNdy${c1}sssssss${c2}mMMMMNdy${c1}ssssss+`
+ +sssssss${c2}yNNh${c1}ss${c2}hmNNNNm${c1}s${c2}mMmh${c1}s${c2}ydy${c1}sssssss+
+-sssss${c2}y${c1}ss${c2}Nm${c1}ss${c2}hNNh${c1}ssssss${c2}y${c1}s${c2}hh${c1}ss${c2}mMy${c1}sssssss-
++ssss${c2}yMNdy${c1}ss${c2}hMd${c1}ssssssssss${c2}hMd${c1}ss${c2}NN${c1}sssssss+
+sssss${c2}yMMMMMmh${c1}sssssssssssss${c2}NM${c1}ss${c2}dMy${c1}sssssss
+sssss${c2}yMMMMMmhy${c1}ssssssssssss${c2}NM${c1}ss${c2}dMy${c1}sssssss
++ssss${c2}yMNdy${c1}ss${c2}hMd${c1}ssssssssss${c2}hMd${c1}ss${c2}NN${c1}sssssss+
+-sssss${c2}y${c1}ss${c2}Nm${c1}ss${c2}hNNh${c1}ssssssss${c2}dh${c1}ss${c2}mMy${c1}sssssss-
+ +sssssss${c2}yNNh${c1}ss${c2}hmNNNNm${c1}s${c2}mNmh${c1}s${c2}ymy${c1}sssssss+
+  +ssssssss${c2}hNNdy${c1}sssssss${c2}mMMMMmhy${c1}ssssss+
+   /sssssssss${c2}ydmNNNNmd${c1}s${c2}mMMMMNdh${c1}sssss/
+    .osssssssssssss${c2}yy${c1}ss${c2}mMmdy${c1}sssssso.
+      -+sssssssssssssss${c2}y${c1}ssssssss+-
+        `:+ssssssssssssssssss+:`
+            .:/+oossssoo+/:."#;
+
+const UBUNTU_STUDIO: &str = r#"              ..-::::::-.`
+         `.:+++++++++++${c2}ooo${c1}++:.`
+       ./+++++++++++++${c2}sMMMNdyo${c1}+/.
+     .++++++++++++++++${c2}oyhmMMMMms${c1}++.
+   `/+++++++++${c2}osyhddddhys${c1}+${c2}osdMMMh${c1}++/`
+  `+++++++++${c2}ydMMMMNNNMMMMNds${c1}+${c2}oyyo${c1}++++`
+  +++++++++${c2}dMMNhso${c1}++++${c2}oydNMMmo${c1}++++++++`
+ :+${c2}odmy${c1}+++${c2}ooysoohmNMMNmyoohMMNs${c1}+++++++:
+ ++${c2}dMMm${c1}+${c2}oNMd${c1}++${c2}yMMMmhhmMMNs+yMMNo${c1}+++++++
+`++${c2}NMMy${c1}+${c2}hMMd${c1}+${c2}oMMMs${c1}++++${c2}sMMN${c1}++${c2}NMMs${c1}+++++++.
+`++${c2}NMMy${c1}+${c2}hMMd${c1}+${c2}oMMMo${c1}++++${c2}sMMN${c1}++${c2}mMMs${c1}+++++++.
+ ++${c2}dMMd${c1}+${c2}oNMm${c1}++${c2}yMMNdhhdMMMs${c1}+y${c2}MMNo${c1}+++++++
+ :+${c2}odmy${c1}++${c2}oo${c1}+${c2}ss${c1}+${c2}ohNMMMMmho${c1}+${c2}yMMMs${c1}+++++++:
+  +++++++++${c2}hMMmhs+ooo+oshNMMms${c1}++++++++
+  `++++++++${c2}oymMMMMNmmNMMMMmy+oys${c1}+++++`
+   `/+++++++++${c2}oyhdmmmmdhso+sdMMMs${c1}++/
+     ./+++++++++++++++${c2}oyhdNMMMms${c1}++.
+       ./+++++++++++++${c2}hMMMNdyo${c1}+/.
+         `.:+++++++++++${c2}sso${c1}++:.
+              ..-::::::-.."#;
+
+const UBUNTU_UNITY: &str = r#"               .-/+ooosssssssooo+\-.
+            ,:+sssssssssssssssssssss+:.
+         -+ssssssssssssssssssss${c2}.....${c1}ssss+-
+       .ssssss${c2},${c1}ss${c2}:cloooooo:${c1}ss${c2}.:loooo.${c1}ssssss.
+    .ssssssss${c2}loo${c1}ss${c2}oooooooc${c1}ss${c2}.ooooooooo${c1}ssssss.
+   .ssssss${c2}.;looooool:,''.${c1}ss${c2}:ooooooooooc${c1}ssssss.
+  +ssssss${c2};loooool;.${c1}ssssssssss${c2}ooooooooo${c1}ssssssss+
+ /ssssss${c2};clool'${c1}sssssssssssssss${c2}ooooooc${c1}ssss${c2},,${c1}sssss.
+.sssssssssssssssssssssssssssssssssssss${c2}.:oo,${c1}sssss.
+.sssss${c2}.;clol:,.${c1}ssssssssssssssssssssss${c2}.loooo'${c1}ssss.
++ssss${c2}:ooooooooo,${c1}ssssssssssssssssssssss${c2}'ooool${c1}ssss+
+osss${c2}'ooooooooooo.${c1}ssssssssssssssssssssss${c2}loooo.${c1}ssso
+osss${c2}'ooooooooool${c1}sssssssssssssssssssssss${c2}co${c1}ssssssso
+ossss${c2},looooooc.${c1}sssssssssssssssssssssss${c2}.loooo.${c1}ssso
++ssssss${c2}.,;;;'.${c1}ssssssssssssssssssssssss${c2};ooooc${c1}ssss+
+.ssssssssssssssssssssssssssssssssssss${c2},ooool.${c1}ssss.
+.sssssss${c2}.cooooc.${c1}sssssssssssss${c2}.,,,,.${c1}ss${c2}.cooo.${c1}sssss.
+ `sssssss${c2}ooooo:.${c1}ssssssssssss${c2}oooooooc.${c1}ss${c2}:l.${c1}sssss'
+  +ssssss${c2}.coooooc,..${c1}sssssss${c2}cooooooooo.${c1}ssssssss+
+   `sssssss${c2}.:oo${c1}s${c2}ooooolc:.${c1}s${c2}.ooooooooooo'${c1}ssssss'
+    .sssssss${c2}.o${c1}ss${c2}`:loooo;${c1}sss${c2},ooooooooc${c1}sssssss.
+     `sssssssss${c2};oooo';:c'${c1}ssss${c2}`:ooo:'${c1}sssssss'
+       -+sssssssssssssssssssssssssssssss+-
+          `:+sssssssssssssssssssssss+:'
+               `-\+ooosssssssooo+/-'"#;
+
+const VOID: &str = r#"                __.;=====;.__
+            _.=+==++=++=+=+===;.
+             -=+++=+===+=+=+++++=_
+        .     -=:``     `--==+=++==.
+       _vi,    `            --+=++++:
+      .uvnvi.       _._       -==+==+.
+     .vvnvnI`    .;==|==;.     :|=||=|.
+${c2}+QmQQm${c1}pvvnv;${c2} _yYsyQQWUUQQQm #QmQ#${c1}:${c2}QQQWUV$QQm.
+ ${c2}-QQWQW${c1}pvvo${c2}wZ?.wQQQE${c1}==<${c2}QWWQ/QWQW.QQWW${c1}(:${c2} jQWQE
+  ${c2}-$QQQQmmU'  jQQQ${c1}@+=<${c2}QWQQ)mQQQ.mQQQC${c1}+;${c2}jWQQ@'
+   ${c2}-$WQ8Y${c1}nI:${c2}   QWQQwgQQWV${c1}`${c2}mWQQ.jQWQQgyyWW@!
+     ${c1}-1vvnvv.     `~+++`        ++|+++
+      +vnvnnv,                 `-|===
+       +vnvnvns.           .      :=-
+        -Invnvvnsi..___..=sv=.     `
+          +Invnvnvnnnnnnnnvvnn;.
+            ~|Invnvnvvnvvvnnv}+`
+               -~|{*l}*|~"#;
+
+const VOID_SMALL: &str = r#"${c1}    _______
+ _ \\______ -
+| \\  ___  \\ |
+| | /   \ | |
+| | \___/ | |
+| \\______ \\_|
+ -_______\\"#;
+
+const XUBUNTU: &str = r#"             __ygg@@@@@@@@@ggy__
+         _yg@@@@@@@@@@@@@@@@@@@@@gy_
+      _a@@@@@@@@@@@@@@@@@@@@@@@@@@@@@y_
+    _a@@@@@@@@@@@@@@@@@@@@@@@${c2}#${c1}@@@@@@@@@g_
+   a@@@@@@@@@@@@@${c2}###${c1}@@@@@@@@${c2}##${c1}@@@@${c2}##${c1}@@@@@k
+  g@@@@@@@${c2}###${c1}@@@${c2}#####${c1}@@@@@@@${c2}##${c1}@@${c2}###${c1}@@@@@@@k
+ a@@@@@@@@${c2}#####${c1}@${c2}#####${c1}@@@@@@${c2}##${c1}@@${c2}###${c1}@@@@@@@@@k
+j@@@@@@@@@${c2}############${c1}@@@@@${c2}##${c1}@${c2}###${c1}@@@@@@@@@@@k
+g@@@@@@@@@${c2}#####################${c1}@@@@@@@@@@@@@@
+@@@@@@@@@${c2}##########################${c1}@@@@@@@@@@
+0@@@@@@@@${c2}###########################${c1}@@@@@@@@@
+~@@@@@@@${c2}############################${c1}@@@@@@@@F
+ 9@@@@@@${c2}##########################${c1}@@@@@@@@@P
+  4@@@@@@${c2}######################${c1}@@@@@@@@@@@P
+   ~@@@@@@${c2}################${c1}@@@@@@@@@@@@@@@F
+    `4@@@@@@${c2}#######${c1}@@@@@@@@@@@@@@@@@@@@P`
+      `~@@@@@@@@@@@@@@@@@@@@@@@@@@@@@F`
+         ~~4@@@@@@@@@@@@@@@@@@@@@P~~
+             `~~=R@@@@@@@@@P=~~~"#;
+
+const NOBARA: &str = r#"      ${c1}.-++++++++-.
+    ${c1}.+            +.
+   ${c2}/     ##      #   \\
+  ${c2}/      ###     #    \\
+ ${c2}/       # ##    #     \\
+ ${c2}|       #  ##   #     |
+ ${c2}|       #   ##  #     |
+ ${c2}|       #    ## #     |
+  ${c2}\\      #     ###    /
+   ${c2}\\     #      #    /
+    ${c1}`+            +'
+      ${c1}`-++++++++-'"#;
+
+const BAZZITE: &str = r#"        ${c1}.
+      ${c1}.:::
+    ${c1}.:::::.
+   ${c2}.:::::::.
+  ${c2}.:::::::::.
+ ${c2}.:::::::::::.
+ ${c2}:::::::::::::.
+ ${c2}::::::::::::::
+  ${c1}.::::::::::
+   ${c1}`:::::::'
+     ${c1}`:::::'
+       ${c1}`-'"#;
+
+const TERMUX: &str = r#" ${c1}################
+ ${c1}#              #
+ ${c1}#  ${c2}>_          ${c1}#
+ ${c1}#              #
+ ${c1}#              #
+ ${c1}################"#;

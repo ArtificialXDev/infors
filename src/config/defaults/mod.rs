@@ -131,8 +131,8 @@ pub const DEFAULT_CONFIG: &str = r#"// ===============================
         // Set to false to always collect everything live.
         "enabled": true,
 
-        // Per-collector lifetime in seconds. Supported: "packages", "theme", "wm".
-        "ttl_seconds": { "packages": 86400, "theme": 3600, "wm": 3600 },
+        // Per-collector lifetime in seconds. Supported: "packages", "theme", "wm", "wsl".
+        "ttl_seconds": { "packages": 86400, "theme": 3600, "wm": 3600, "wsl": 86400 },
 
         // Cache directory override. Empty uses the platform cache dir
         // (Linux: $XDG_CACHE_HOME/infors, Windows: %LOCALAPPDATA%\infors\cache).

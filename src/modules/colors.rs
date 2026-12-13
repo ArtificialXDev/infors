@@ -8,6 +8,8 @@ pub fn get_builtin_distro_colors(distro: &str) -> &'static [u8] {
         distro.to_lowercase()
     };
 
+    let dist = crate::modules::distros::normalize_key(&dist);
+
     if dist.contains("windows") {
         if dist.contains("11") || dist.contains("10") || dist.contains("8") {
             return &[4, 7];
@@ -24,7 +26,9 @@ pub fn get_builtin_distro_colors(distro: &str) -> &'static [u8] {
 
         ("alter", _) => &[6, 6],
 
-        ("amazon", _) => &[3, 7],
+        ("amazon", _) | ("amzn", _) | ("amazon linux", _) => &[3, 7],
+
+        ("asahi", _) => &[1, 7],
 
         ("anarchy", _) => &[7],
 
@@ -58,6 +62,10 @@ pub fn get_builtin_distro_colors(distro: &str) -> &'static [u8] {
         ("archmerge", _) => &[6, 6, 7, 1],
 
         ("artix", _) => &[6, 6, 7, 1],
+
+        ("bazzite", _) => &[4, 7],
+
+        ("cachyos", _) | ("cachy", _) => &[4, 6],
 
         ("arya", _) => &[2, 1],
 
@@ -172,7 +180,7 @@ pub fn get_builtin_distro_colors(distro: &str) -> &'static [u8] {
 
         ("kali", _) => &[4, 8],
 
-        ("kde", _) => &[2, 7],
+        ("kde", _) | ("kde-neon", _) | ("kdeneon", _) | ("neon", _) => &[2, 7],
 
         ("kubuntu", _) => &[4, 7, 1],
 
@@ -186,7 +194,27 @@ pub fn get_builtin_distro_colors(distro: &str) -> &'static [u8] {
 
         ("manjaro", _) => &[2, 7],
 
-        ("mx", _) => &[4, 6, 7],
+        ("mx", _) | ("mx-linux", _) => &[4, 6, 7],
+
+        ("gentoo", _) => &[5, 7],
+
+        ("guix", _) | ("guix system", _) => &[3, 7],
+
+        ("lubuntu", _) => &[4, 7],
+
+        ("nobara", _) => &[1, 7],
+
+        ("oracle", _) | ("ol", _) => &[1, 7],
+
+        ("raspbian", _) | ("raspberry pi os", _) => &[1, 2],
+
+        ("sles", _) | ("suse linux enterprise", _) | ("sled", _) => &[2, 7],
+
+        ("slackware", _) | ("slackware64", _) => &[4, 7],
+
+        ("solus", _) => &[4, 2],
+
+        ("steamos", _) | ("steam os", _) => &[4, 7],
 
         ("nixos", _) => &[4, 6],
 
@@ -204,7 +232,7 @@ pub fn get_builtin_distro_colors(distro: &str) -> &'static [u8] {
 
         ("parrot", _) | ("parrot linux", _) => &[6, 7],
 
-        ("popos", _) | ("pop_os", _) | ("pop!_os", _) => &[6, 7],
+        ("popos", _) | ("pop_os", _) | ("pop-os", _) | ("pop", _) => &[6, 7],
 
         ("redhat", _) | ("red hat", _) | ("rhel", _) => &[1],
 
@@ -212,7 +240,23 @@ pub fn get_builtin_distro_colors(distro: &str) -> &'static [u8] {
 
         ("tails", _) => &[5, 7],
 
+        ("termux", _) => &[2, 7],
+
         ("ubuntu", _) => &[1, 7, 3],
+
+        ("ubuntu-mate", _) | ("ubuntu mate", _) => &[2, 7],
+
+        ("ubuntu-budgie", _) | ("ubuntu budgie", _) => &[5, 7],
+
+        ("ubuntu-studio", _) | ("ubuntu studio", _) => &[4, 6],
+
+        ("ubuntu-kylin", _) | ("ubuntu kylin", _) => &[4, 7],
+
+        ("ubuntu-unity", _) | ("ubuntu unity", _) => &[5, 7],
+
+        ("void", _) | ("void linux", _) => &[2, 7],
+
+        ("xubuntu", _) => &[4, 7],
 
         ("zorin", _) => &[4, 6],
 
