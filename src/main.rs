@@ -126,6 +126,9 @@ fn main() {
             pipe_input.as_str()
         };
         modules::donut::run(logo, &colors, !overrides.no_color);
+        if !overrides.no_color && resolved_theme.theme.palette.is_some() {
+            print!("\x1b[0m");
+        }
         return;
     }
 
@@ -166,6 +169,12 @@ fn main() {
             .collect::<Vec<_>>(),
         &logo_config.padding,
     );
+
+    // Themed values end each line with a foreground color, so hand the
+    // terminal back its defaults before the shell prints its prompt.
+    if !no_color && resolved_theme.theme.palette.is_some() {
+        print!("\x1b[0m");
+    }
 }
 
 /// Prints the ASCII art block and info lines side-by-side.
