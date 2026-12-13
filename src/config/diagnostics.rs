@@ -305,18 +305,17 @@ pub fn key_sites(source: &str) -> Vec<KeySite> {
                     } else {
                         format!("{parent}.{content}")
                     };
-                    sites.push(KeySite { path, offset: i });
+                    sites.push(KeySite {
+                        path,
+                        offset: i + 1,
+                    });
                 }
                 i = next;
             }
             b'{' | b'[' => {
                 let array = bytes[i] == b'[';
                 let path = match stack.last_mut() {
-                    Some(parent) if parent.array => {
-                        let path = format!("{}[{}]", parent.path, parent.index);
-                        parent.index += 1;
-                        path
-                    }
+                    Some(parent) if parent.array => format!("{}[{}]", parent.path, parent.index),
                     Some(parent) => {
                         let key = parent.pending.take().unwrap_or_default();
                         if parent.path.is_empty() {
@@ -711,6 +710,33 @@ mod tests {
             paths,
             vec!["flags", "flags.memory_unit", "modules", "modules[0].type"]
         );
+    }
+
+    #[test]
+    fn key_sites_index_each_array_element_once() {
+        let source = r#"{ "modules": [ { "type": "cpu" }, { "type": "memory", "typo": true } ] }"#;
+        let paths: Vec<String> = key_sites(source)
+            .into_iter()
+            .map(|site| site.path)
+            .collect();
+        assert_eq!(
+            paths,
+            vec![
+                "modules",
+                "modules[0].type",
+                "modules[1].type",
+                "modules[1].typo"
+            ]
+        );
+    }
+
+    #[test]
+    fn second_array_entry_warnings_carry_a_position() {
+        let source = "{\n  \"modules\": [\n    { \"type\": \"cpu\" },\n    { \"type\": \"memory\", \"typo\": true }\n  ]\n}";
+        let found = unknown_entries(source);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].path, "modules[1]");
+        assert_eq!(found[0].position(source), Some((4, 26)));
     }
 
     #[test]

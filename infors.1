@@ -236,7 +236,9 @@ Boolean toggles follow a paired pattern\[em]use
 .PD
 Print the active config path.
 With \f[CR]\-\-shell\f[R], print an
-\f[CR]export XDG_CONFIG_HOME=\"...\"\f[R] line instead.
+\f[CR]export XDG_CONFIG_HOME=...\f[R] line instead
+(single\-quoted, so \f[CR]$\f[R], backticks, and spaces in the path
+stay literal).
 .IP \[bu] 2
 \f[CR]config init [\-\-force]\f[R]
 .PD 0

@@ -93,7 +93,7 @@ infors can also accept **piped input** to render as ASCII art. This allows users
 
 ## SUBCOMMANDS
 - `config path [--shell]`  
-  Print the active config path. With `--shell`, print an `export XDG_CONFIG_HOME="..."` line instead.
+  Print the active config path. With `--shell`, print an `export XDG_CONFIG_HOME=...` line instead (single-quoted, so `$`, backticks, and spaces in the path stay literal).
 - `config init [--force]`  
   Write the bundled default config when the file is missing. `--force` overwrites an existing file with the defaults.
 - `config check`  

@@ -289,7 +289,7 @@ infors reads configuration at startup. When you update `config.jsonc`:
 
 | Command | What it does |
 | ------- | ------------ |
-| `infors config path` | Print the active config path. `--shell` prints `export XDG_CONFIG_HOME="..."` instead, for scripts. |
+| `infors config path` | Print the active config path. `--shell` prints an `export XDG_CONFIG_HOME=...` line instead, for scripts. |
 | `infors config init` | Write the bundled default config if missing; `--force` overwrites an existing file. |
 | `infors config check` | Parse the active config. Prints `config.jsonc:line:column`, the offending key, and a hint on failure. |
 | `infors config edit` | Open the config in `$VISUAL`, then `$EDITOR`; errors clearly when neither is set. |

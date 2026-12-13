@@ -86,7 +86,10 @@ pub fn parse(
         return Ok(None);
     };
 
-    if first == "--help" || first == "-h" || first == "help" {
+    if args
+        .iter()
+        .any(|arg| matches!(arg.as_str(), "--help" | "-h" | "help"))
+    {
         return Ok(None);
     }
 
@@ -165,7 +168,10 @@ fn print_path(command: &ConfigCommand) {
     if command.shell
         && let Some(base) = path.parent().and_then(Path::parent)
     {
-        println!("export XDG_CONFIG_HOME=\"{}\"", base.display());
+        println!(
+            "export XDG_CONFIG_HOME={}",
+            shell_quote(&base.display().to_string())
+        );
         return;
     }
     println!("{}", path.display());
@@ -230,9 +236,9 @@ fn check(command: &ConfigCommand) -> i32 {
                 for warning in &warnings {
                     match (warning.line, warning.column) {
                         (Some(line), Some(column)) => {
-                            println!("⚠️ {}:{line}:{column} {}", path.display(), warning.message)
+                            eprintln!("⚠️ {}:{line}:{column} {}", path.display(), warning.message)
                         }
-                        _ => println!("⚠️ {}", warning.message),
+                        _ => eprintln!("⚠️ {}", warning.message),
                     }
                 }
             }
@@ -305,11 +311,76 @@ fn editor_command() -> Option<(PathBuf, Vec<String>)> {
         if value.is_empty() {
             continue;
         }
-        let mut parts = value.split_whitespace();
-        let program = PathBuf::from(parts.next()?);
-        return Some((program, parts.map(str::to_string).collect()));
+        let mut words = split_command(&value).into_iter();
+        let program = PathBuf::from(words.next()?);
+        return Some((program, words.collect()));
     }
     None
+}
+
+/// Quotes a value for a POSIX shell, including a path that contains `$`,
+/// backticks, quotes, or spaces.
+fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+/// Splits an editor command into words, honoring single and double quotes.
+///
+/// `VISUAL` values such as `"/opt/My Editor/bin/editor" --wait` must survive
+/// as one executable plus one argument rather than five fragments.
+fn split_command(value: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut current = String::new();
+    let mut started = false;
+    let mut quote: Option<char> = None;
+    let mut chars = value.chars();
+
+    while let Some(character) = chars.next() {
+        match quote {
+            Some(active) if character == active => {
+                quote = None;
+                started = true;
+            }
+            Some('"') if character == '\\' => {
+                if let Some(escaped) = chars.next() {
+                    current.push(escaped);
+                    started = true;
+                }
+            }
+            Some(_) => {
+                current.push(character);
+                started = true;
+            }
+            None => match character {
+                '"' | '\'' => {
+                    quote = Some(character);
+                    started = true;
+                }
+                '\\' => {
+                    if let Some(escaped) = chars.next() {
+                        current.push(escaped);
+                        started = true;
+                    }
+                }
+                _ if character.is_whitespace() => {
+                    if started {
+                        words.push(std::mem::take(&mut current));
+                        started = false;
+                    }
+                }
+                _ => {
+                    current.push(character);
+                    started = true;
+                }
+            },
+        }
+    }
+
+    if started {
+        words.push(current);
+    }
+
+    words
 }
 
 fn show(command: &ConfigCommand, overrides: &CliOverrides) -> i32 {
@@ -488,6 +559,53 @@ mod tests {
     fn missing_config_value_is_an_error() {
         let err = parse(&args(&["check", "--config"]), None, false).expect_err("should fail");
         assert!(err.contains("requires a path"));
+    }
+
+    #[test]
+    fn shell_quote_escapes_metacharacters() {
+        assert_eq!(shell_quote("/home/you/.config"), "'/home/you/.config'");
+        assert_eq!(
+            shell_quote("/tmp/a b/$(rm -rf ~)/`id`"),
+            "'/tmp/a b/$(rm -rf ~)/`id`'"
+        );
+        assert_eq!(shell_quote("/tmp/it's"), "'/tmp/it'\\''s'");
+    }
+
+    #[test]
+    fn split_command_honors_quotes() {
+        assert_eq!(
+            split_command("\"/opt/My Editor/bin/editor\" --wait"),
+            vec!["/opt/My Editor/bin/editor", "--wait"]
+        );
+        assert_eq!(
+            split_command("'/opt/my editor' --wait 'a b'"),
+            vec!["/opt/my editor", "--wait", "a b"]
+        );
+        assert_eq!(split_command("  nano  "), vec!["nano"]);
+        assert_eq!(split_command("code --wait"), vec!["code", "--wait"]);
+    }
+
+    #[test]
+    fn quoted_editor_path_is_kept_whole() {
+        use crate::test_utils::EnvLock;
+
+        let lock = EnvLock::acquire(&["VISUAL", "EDITOR"]);
+        lock.set_var("VISUAL", "\"/opt/My Editor/bin/editor\" --wait");
+        let (program, extra) = editor_command().expect("editor resolved");
+        assert_eq!(program, PathBuf::from("/opt/My Editor/bin/editor"));
+        assert_eq!(extra, vec!["--wait".to_string()]);
+    }
+
+    #[test]
+    fn help_after_an_action_shows_the_help() {
+        for name in SUBCOMMANDS {
+            assert!(
+                parse(&args(&[name, "--help"]), None, false)
+                    .expect("help is not an error")
+                    .is_none(),
+                "`infors config {name} --help` should print help"
+            );
+        }
     }
 
     #[test]
