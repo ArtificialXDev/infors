@@ -4,6 +4,15 @@ All notable changes to infors are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Bundled color themes: `default`, `catppuccin-mocha`, `catppuccin-latte`, `gruvbox-dark`, `nord`,
+  `tokyo-night`, `dracula`, `solarized-dark`, and `monochrome`. Select one with `--theme <name>` or
+  the top-level `theme` config key; `--list-themes` previews them and `--no-theme` forces the default.
+  Themes recolor labels, values, and the ASCII palette, while an explicit `ascii_colors` value still wins.
+
 ## [2.0.0] - 2026-12-12
 
 The biggest release so far: a modernized CLI, 20 new pluggable modules, machine-readable

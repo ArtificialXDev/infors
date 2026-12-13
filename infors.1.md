@@ -55,6 +55,12 @@ infors can also accept **piped input** to render as ASCII art. This allows users
   Override the ASCII palette (comma-separated indices such as `1,2,3,4,5,6,7` or `distro`).
 - `--custom_ascii_path <PATH>`  
   Use a custom ASCII art file for this run.
+- `--theme <NAME>`  
+  Use a bundled color theme for this run (for example `nord` or `catppuccin-mocha`).
+- `--list-themes`  
+  List every bundled color theme with a preview swatch line and exit.
+- `--no-theme`  
+  Ignore config and CLI themes and use the built-in default palette.
 - `--color-blocks <GLYPH>`  
   Change the glyph used for the color swatch (default: `●`).
 - `--battery-display <MODE>`  

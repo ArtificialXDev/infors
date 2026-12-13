@@ -12,6 +12,13 @@ pub const DEFAULT_CONFIG: &str = r#"// ===============================
     // Editor validation/autocomplete (see schema.json in the repository).
     "$schema": "https://raw.githubusercontent.com/Unanimous-Inc/infors/main/schema.json",
 
+    // Color theme applied to labels, values, and the ASCII art palette.
+    // Options: "default", "catppuccin-mocha", "catppuccin-latte", "gruvbox-dark",
+    //          "nord", "tokyo-night", "dracula", "solarized-dark", "monochrome"
+    // Override per run with --theme <name>; `infors --list-themes` previews them.
+    // An explicit "ascii_colors" value still wins over the theme for the logo.
+    "theme": "default",
+
     // -------------------------------
     // flags - Display and formatting options
     // -------------------------------

@@ -27,6 +27,7 @@ use crate::{
         shell::get_shell,
         song::get_song,
         system::{distro::get_distro, kernel::get_kernel, model::get_model, os::get_os},
+        theme::{self as color_theme, Theme},
         title::get_titles,
         utils::{
             get_ascii_and_colors, get_custom_ascii, get_custom_colors_order, get_distro_colors,
@@ -161,6 +162,7 @@ pub struct Core {
     flags: settings::Flags,
     layout: Vec<settings::LayoutItem>,
     logo: settings::Logo,
+    theme: Option<&'static Theme>,
     data: Data,
 }
 
@@ -172,6 +174,7 @@ impl Core {
             flags,
             layout,
             logo: settings::Logo::default(),
+            theme: None,
             data: Data::default(),
         }
     }
@@ -179,6 +182,13 @@ impl Core {
     /// Attaches the `logo` configuration block.
     pub fn with_logo(mut self, logo: settings::Logo) -> Self {
         self.logo = logo;
+        self
+    }
+
+    /// Attaches the resolved color theme. Passing the built-in default theme
+    /// leaves every color exactly as it was before themes existed.
+    pub fn with_theme(mut self, theme: &'static Theme) -> Self {
+        self.theme = Some(theme);
         self
     }
 
@@ -240,7 +250,7 @@ impl Core {
                             let username = self.data.username.as_deref().unwrap_or("Unknown");
                             let hostname = self.data.hostname.as_deref().unwrap_or("Unknown");
                             let titles_line = format!(
-                                "${{c1}}{}${{reset}} {}${{c1}}@${{reset}}{}${{reset}}\n",
+                                "${{title}}{}${{value}} {}${{accent}}@${{value}}{}${{reset}}\n",
                                 label, username, hostname,
                             );
                             final_output.push_str(&titles_line);
@@ -301,16 +311,16 @@ impl Core {
                         Some(ModuleKind::Gpu) => match self.data.gpu.as_ref() {
                             Some(gpus) if gpus.is_empty() => {
                                 let line =
-                                    format!("${{c1}}{} ${{reset}}{}\n", label, "No GPU found");
+                                    format!("${{label}}{} ${{value}}{}\n", label, "No GPU found");
                                 final_output.push_str(&line);
                             }
                             Some(gpus) if gpus.len() == 1 => {
-                                let line = format!("${{c1}}{} ${{reset}}{}\n", label, gpus[0]);
+                                let line = format!("${{label}}{} ${{value}}{}\n", label, gpus[0]);
                                 final_output.push_str(&line);
                             }
                             Some(gpus) => {
                                 for gpu in gpus {
-                                    let line = format!("${{c1}}{} ${{reset}}{}\n", label, gpu);
+                                    let line = format!("${{label}}{} ${{value}}{}\n", label, gpu);
                                     final_output.push_str(&line);
                                 }
                             }
@@ -327,14 +337,14 @@ impl Core {
                             Some(disks) => {
                                 if disks.is_empty() {
                                     let line = format!(
-                                        "${{c1}}{} ${{reset}}{}\n",
+                                        "${{label}}{} ${{value}}{}\n",
                                         label, "No disks found"
                                     );
                                     final_output.push_str(&line);
                                 } else {
                                     for (name, summary) in disks {
                                         let line = format!(
-                                            "${{c1}}{} {} ${{reset}}{}\n",
+                                            "${{label}}{} {} ${{value}}{}\n",
                                             label, name, summary
                                         );
                                         final_output.push_str(&line);
@@ -343,7 +353,7 @@ impl Core {
                             }
                             None => {
                                 let line =
-                                    format!("${{c1}}{} ${{reset}}{}\n", label, "No disks found");
+                                    format!("${{label}}{} ${{value}}{}\n", label, "No disks found");
                                 final_output.push_str(&line);
                             }
                         },
@@ -359,33 +369,38 @@ impl Core {
                         }
                         Some(ModuleKind::Battery) => match self.data.battery.as_ref() {
                             Some(batteries) if batteries.is_empty() => {
-                                let line =
-                                    format!("${{c1}}{} ${{reset}}{}\n", label, "No Battery found");
+                                let line = format!(
+                                    "${{label}}{} ${{value}}{}\n",
+                                    label, "No Battery found"
+                                );
                                 final_output.push_str(&line);
                             }
                             Some(batteries) if batteries.len() == 1 => {
-                                let line = format!("${{c1}}{} ${{reset}}{}\n", label, batteries[0]);
+                                let line =
+                                    format!("${{label}}{} ${{value}}{}\n", label, batteries[0]);
                                 final_output.push_str(&line);
                             }
                             Some(batteries) => {
                                 for (index, battery) in batteries.iter().enumerate() {
                                     let line = format!(
-                                        "${{c1}}{} {}: ${{reset}}{}\n",
+                                        "${{label}}{} {}: ${{value}}{}\n",
                                         label, index, battery
                                     );
                                     final_output.push_str(&line);
                                 }
                             }
                             None => {
-                                let line =
-                                    format!("${{c1}}{} ${{reset}}{}\n", label, "No Battery found");
+                                let line = format!(
+                                    "${{label}}{} ${{value}}{}\n",
+                                    label, "No Battery found"
+                                );
                                 final_output.push_str(&line);
                             }
                         },
                         Some(ModuleKind::Song) => {
                             if let Some(music) = self.data.song.as_ref() {
                                 let line = format!(
-                                    "${{c1}}Playing${{reset}}\n    {}\n    {}\n",
+                                    "${{label}}Playing${{value}}\n    {}\n    {}\n",
                                     music.title, music.artist
                                 );
                                 final_output.push_str(&line);
@@ -404,7 +419,7 @@ impl Core {
                         }
                         None => {
                             let fallback_line =
-                                format!("${{c1}}{} ${{reset}}{}\n", label, field_name);
+                                format!("${{label}}{} ${{value}}{}\n", label, field_name);
                             final_output.push_str(&fallback_line);
                         }
                     }
@@ -650,7 +665,7 @@ impl Core {
     }
 
     fn push_unknown(label: &str, output: &mut String) {
-        output.push_str(format!("${{c1}}{} ${{reset}}{}\n", label, "Unknown").as_str());
+        output.push_str(format!("${{label}}{} ${{value}}{}\n", label, "Unknown").as_str());
     }
 
     /// Collects the configured modules and returns them as pretty JSON.
@@ -696,8 +711,9 @@ impl Core {
             .map(get_custom_ascii)
             .unwrap_or_else(|| get_ascii_and_colors(&resolved_distro));
 
-        // Load Colors
-        let distro_colors = if &resolved_distro == "off" {
+        // Load Colors. An explicit `ascii_colors` value always wins; with the
+        // default "distro" setting the theme supplies the ASCII palette.
+        let mut distro_colors = if &resolved_distro == "off" {
             get_distro_colors(&get_distro(DistroDisplay::Name))
         } else {
             match ascii_color_value {
@@ -705,6 +721,22 @@ impl Core {
                 other => get_custom_colors_order(other),
             }
         };
+
+        if ascii_color_value == "distro"
+            && let Some(theme) = self.theme
+        {
+            let themed = color_theme::ascii_palette(theme);
+            if !themed.is_empty() {
+                distro_colors = themed;
+            }
+        }
+
+        // Semantic roles let the layout follow the theme without touching the
+        // `c1`..`c16` slots the ASCII art relies on.
+        color_theme::with_roles(&mut distro_colors);
+        if let Some(theme) = self.theme {
+            color_theme::apply(&mut distro_colors, theme);
+        }
 
         (raw_ascii_art, distro_colors)
     }
@@ -714,10 +746,10 @@ impl Core {
     fn is_some_add_to_output(label: &str, data: &Option<String>, output: &mut String) {
         match data {
             Some(d) => {
-                output.push_str(format!("${{c1}}{} ${{reset}}{}\n", label, d).as_str());
+                output.push_str(format!("${{label}}{} ${{value}}{}\n", label, d).as_str());
             }
             None => {
-                output.push_str(format!("${{c1}}{} ${{reset}}{}\n", label, "Unknown").as_str());
+                output.push_str(format!("${{label}}{} ${{value}}{}\n", label, "Unknown").as_str());
             }
         }
     }

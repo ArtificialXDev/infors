@@ -72,6 +72,21 @@ fn main() {
         }
     };
 
+    let resolved_theme = match modules::theme::resolve(
+        overrides.theme.as_deref(),
+        config.theme.as_deref(),
+        overrides.no_theme,
+    ) {
+        Ok(resolved) => resolved,
+        Err(err) => {
+            eprintln!("❌ {err}");
+            std::process::exit(1);
+        }
+    };
+    if let Some(warning) = resolved_theme.warning.as_deref() {
+        eprintln!("⚠️ {warning}");
+    }
+
     let mut flags = config.flags.clone();
     let mut layout = if config.layout.is_empty() {
         config::default_layout()
@@ -99,7 +114,9 @@ fn main() {
     apply_layout_overrides(&mut layout, &overrides);
 
     let logo_config = config.logo.clone().unwrap_or_default();
-    let mut core = Core::new_with(flags, layout).with_logo(logo_config.clone());
+    let mut core = Core::new_with(flags, layout)
+        .with_logo(logo_config.clone())
+        .with_theme(resolved_theme.theme);
 
     if overrides.donut {
         let (ascii, colors) = core.get_ascii_and_colors();
