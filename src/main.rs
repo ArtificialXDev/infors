@@ -126,7 +126,13 @@ fn main() {
             pipe_input.as_str()
         };
         modules::donut::run(logo, &colors, !overrides.no_color);
-        if !overrides.no_color && resolved_theme.theme.palette.is_some() {
+        // The donut only paints in an interactive, color-enabled session; a piped
+        // or NO_COLOR run prints a single plain frame, so it gets no reset byte.
+        if !overrides.no_color
+            && std::env::var_os("NO_COLOR").is_none()
+            && io::stdout().is_terminal()
+            && resolved_theme.theme.palette.is_some()
+        {
             print!("\x1b[0m");
         }
         return;
