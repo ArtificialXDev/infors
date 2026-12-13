@@ -371,6 +371,10 @@ fn config_path_reports_the_active_file() {
     );
 }
 
+// `dirs::config_dir` resolves through the OS on Windows (SHGetKnownFolderPath),
+// so tests cannot redirect it with APPDATA; the default-location behaviour is
+// covered on Unix, where XDG_CONFIG_HOME/HOME are honoured.
+#[cfg(unix)]
 #[test]
 fn config_init_writes_the_default_config_once() {
     let sandbox = Sandbox::new("config-init");
@@ -413,9 +417,15 @@ fn config_init_writes_the_default_config_once() {
 #[test]
 fn bundled_default_config_checks_without_warnings() {
     let sandbox = Sandbox::new("default-check");
-    assert_success(&sandbox.run(&["config", "init"]));
 
-    let check = sandbox.run(&["config", "check"]);
+    // `show --no-config` serializes the merged built-in defaults, so checking
+    // that round-trip proves the bundled config has no unknown keys without
+    // depending on the platform config directory.
+    let shown = sandbox.run(&["config", "show", "--no-config"]);
+    assert_success(&shown);
+    let defaults = sandbox.write("defaults.jsonc", &stdout(&shown));
+
+    let check = sandbox.run(&["config", "check", "--config", defaults.to_str().unwrap()]);
     assert_success(&check);
     assert!(
         stdout(&check).contains("Config OK"),

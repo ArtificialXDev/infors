@@ -478,7 +478,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps --all-features
 cargo deny --config cargo-deny.toml check
 ```
 
-The test matrix covers Linux, macOS and Windows on stable plus the pinned MSRV
+The test matrix covers Linux and Windows on stable plus the pinned MSRV
 (`rust-version` in `Cargo.toml`, currently 1.88), `infors --json` is validated
 against `schema.json`, and a coverage report is published as a build artifact.
 `cargo deny` also runs weekly against the advisory database.
