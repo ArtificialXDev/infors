@@ -13,6 +13,7 @@ infors — a modern, minimal, and the fastest system info tool, written in Rust.
 ## SYNOPSIS
 ```
 infors [OPTIONS]
+infors config <SUBCOMMAND> [OPTIONS]
 ```
 
 ## DESCRIPTION
@@ -90,6 +91,22 @@ infors can also accept **piped input** to render as ASCII art. This allows users
 - Boolean toggles follow a paired pattern—use `--cpu-speed` / `--no-cpu-speed`, `--shell-path` / `--no-shell-path`, `--memory-percent` / `--no-memory-percent`, `--refresh-rate` / `--no-refresh-rate`, etc.
 
 
+## SUBCOMMANDS
+- `config path [--shell]`  
+  Print the active config path. With `--shell`, print an `export XDG_CONFIG_HOME="..."` line instead.
+- `config init [--force]`  
+  Write the bundled default config when the file is missing. `--force` overwrites an existing file with the defaults.
+- `config check`  
+  Parse the active config (or the `--config` path). On failure it reports `file:line:column`, the offending key, and a hint. Exits `0` when the file parses, `1` otherwise.
+- `config edit`  
+  Open the config in `$VISUAL`, falling back to `$EDITOR`. Prints a clear error when neither is set.
+- `config show`  
+  Print the effective configuration — bundled defaults, then the file, then any `--flags` given — as JSONC.
+- `config schema`  
+  Print the bundled JSON Schema so editors can reference it without the file on disk.
+
+Unknown keys and unknown module names are reported on stderr as warnings with a "did you mean" suggestion. They never abort a run, so existing configs keep working.
+
 ## CONFIGURATION
 infors uses a single JSONC file for configuration, typically located at:
 ```
@@ -115,6 +132,12 @@ Edit the file to adjust appearance, enabled modules, spacing, or output order.
   Display system info with a piped ASCII logo generated from the input text.
 - `infors --donut`  
   Spin the configured ASCII logo as a 3D donut animation.  
+- `infors config path`  
+  Print where the active config lives.
+- `infors config check`  
+  Validate the config and report the line, column, and key of any problem.
+- `infors config show --memory-unit gib --only cpu,memory`  
+  Show the effective configuration with those flags applied.
 - `fortune | cowsay | infors`  
   fortune generates a random quote.
   cowsay wraps it in a cow speech bubble (ASCII art).
@@ -123,6 +146,7 @@ Edit the file to adjust appearance, enabled modules, spacing, or output order.
 
 ## ENVIRONMENT
 - **XDG_CONFIG_HOME**: Specifies the base directory for user-specific configuration files. Defaults to `~/.config` if not set.
+- **VISUAL**, **EDITOR**: Editor used by `infors config edit`; `VISUAL` takes precedence.
 
 ## FILE
 - `~/.config/infors/config.jsonc`

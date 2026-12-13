@@ -1,0 +1,646 @@
+//! Implementation of the `infors config` subcommand family.
+//!
+//! The subcommands make the JSONC config file inspectable and repairable from
+//! the terminal: where it lives, whether it parses, what it resolves to, and
+//! how to edit it. Parsing is kept free of side effects so the grammar can be
+//! unit tested without touching the filesystem.
+
+use super::{
+    active_config_path, diagnostics, diagnostics::CheckOutcome, settings, settings::Config,
+};
+use crate::modules::helper::CliOverrides;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// Every subcommand name, in the order shown by `infors config --help`.
+pub const SUBCOMMANDS: &[&str] = &["path", "init", "check", "edit", "show", "schema"];
+
+/// One of the actions under `infors config`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    /// Print the active config path.
+    Path,
+    /// Write the default config when missing.
+    Init,
+    /// Parse and validate the active config.
+    Check,
+    /// Open the config in `$VISUAL` / `$EDITOR`.
+    Edit,
+    /// Print the effective, merged configuration as JSONC.
+    Show,
+    /// Print the bundled JSON Schema.
+    Schema,
+}
+
+impl Action {
+    fn parse(name: &str) -> Option<Self> {
+        match name {
+            "path" => Some(Self::Path),
+            "init" => Some(Self::Init),
+            "check" => Some(Self::Check),
+            "edit" => Some(Self::Edit),
+            "show" => Some(Self::Show),
+            "schema" => Some(Self::Schema),
+            _ => None,
+        }
+    }
+
+    /// The canonical spelling of this action.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Path => "path",
+            Self::Init => "init",
+            Self::Check => "check",
+            Self::Edit => "edit",
+            Self::Show => "show",
+            Self::Schema => "schema",
+        }
+    }
+}
+
+/// A parsed `infors config <action> [options]` invocation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfigCommand {
+    pub action: Action,
+    /// `--config <path>` from either side of the `config` keyword.
+    pub config_path: Option<String>,
+    /// `--no-config`: ignore files and use built-in defaults.
+    pub use_defaults: bool,
+    /// `--shell`: print a shell `export` line instead of a bare path.
+    pub shell: bool,
+    /// `--force`: overwrite an existing config in `init`.
+    pub force: bool,
+}
+
+/// Parses the arguments that follow `config`.
+///
+/// `Ok(None)` means the caller should print the subcommand help. `Err` carries
+/// a one-line usage message.
+pub fn parse(
+    args: &[String],
+    base_path: Option<&str>,
+    use_defaults: bool,
+) -> Result<Option<ConfigCommand>, String> {
+    let Some(first) = args.first() else {
+        return Ok(None);
+    };
+
+    if first == "--help" || first == "-h" || first == "help" {
+        return Ok(None);
+    }
+
+    let action = Action::parse(first).ok_or_else(|| {
+        let hint = diagnostics::suggest(first, SUBCOMMANDS)
+            .map(|suggestion| format!(" (did you mean `{suggestion}`?)"))
+            .unwrap_or_default();
+        format!(
+            "unknown subcommand `{first}`{hint} — expected one of: {}",
+            SUBCOMMANDS.join(", ")
+        )
+    })?;
+
+    let mut command = ConfigCommand {
+        action,
+        config_path: base_path.map(str::to_string),
+        use_defaults,
+        shell: false,
+        force: false,
+    };
+
+    let mut args = args[1..].iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--shell" => command.shell = true,
+            "--force" | "-f" => command.force = true,
+            "--config" => {
+                let value = args
+                    .next()
+                    .ok_or_else(|| "--config requires a path".to_string())?;
+                command.config_path = Some(value.clone());
+            }
+            "--no-config" => command.use_defaults = true,
+            other => {
+                return Err(format!(
+                    "unknown option `{other}` for `infors config {}`",
+                    command.action.name()
+                ));
+            }
+        }
+    }
+
+    if command.shell && command.action != Action::Path {
+        return Err("--shell only applies to `infors config path`".to_string());
+    }
+    if command.force && command.action != Action::Init {
+        return Err("--force only applies to `infors config init`".to_string());
+    }
+
+    Ok(Some(command))
+}
+
+/// Runs a parsed command, printing to stdout/stderr and returning an exit code.
+pub fn run(command: &ConfigCommand, overrides: &CliOverrides) -> i32 {
+    match command.action {
+        Action::Path => {
+            print_path(command);
+            0
+        }
+        Action::Init => init(command),
+        Action::Check => check(command),
+        Action::Edit => edit(command),
+        Action::Show => show(command, overrides),
+        Action::Schema => {
+            print!("{}", super::SCHEMA_JSON);
+            if !super::SCHEMA_JSON.ends_with('\n') {
+                println!();
+            }
+            0
+        }
+    }
+}
+
+fn print_path(command: &ConfigCommand) {
+    let path = active_config_path(command.config_path.as_deref());
+    if command.shell
+        && let Some(base) = path.parent().and_then(Path::parent)
+    {
+        println!("export XDG_CONFIG_HOME=\"{}\"", base.display());
+        return;
+    }
+    println!("{}", path.display());
+}
+
+fn init(command: &ConfigCommand) -> i32 {
+    if command.config_path.is_some() {
+        eprintln!("⚠️ `config init` always writes the default location; ignoring --config");
+    }
+    let path = active_config_path(None);
+
+    match super::write_default_config(command.force) {
+        Ok(true) => {
+            println!("✔️ Wrote default config: {}", path.display());
+            0
+        }
+        Ok(false) => {
+            println!("✔️ Config already exists: {}", path.display());
+            println!("   use `infors config init --force` to overwrite it with the defaults");
+            0
+        }
+        Err(err) => {
+            eprintln!("❌ Could not write {}: {err}", path.display());
+            1
+        }
+    }
+}
+
+fn check(command: &ConfigCommand) -> i32 {
+    let path = active_config_path(command.config_path.as_deref());
+
+    let source = match std::fs::read_to_string(&path) {
+        Ok(source) => source,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {
+            eprintln!("❌ No config file at {}", path.display());
+            eprintln!("   hint: run `infors config init` to create one, or pass --config <path>");
+            return 1;
+        }
+        Err(err) => {
+            eprintln!("❌ Could not read {}: {err}", path.display());
+            return 1;
+        }
+    };
+
+    match diagnostics::check(&source) {
+        CheckOutcome::Ok {
+            warnings,
+            flags,
+            modules,
+        } => {
+            if warnings.is_empty() {
+                println!(
+                    "✔️ Config OK: {} ({flags} flags keys, {modules} modules)",
+                    path.display()
+                );
+            } else {
+                println!(
+                    "✔️ Config OK with {} warning(s): {}",
+                    warnings.len(),
+                    path.display()
+                );
+                for warning in &warnings {
+                    match (warning.line, warning.column) {
+                        (Some(line), Some(column)) => {
+                            println!("⚠️ {}:{line}:{column} {}", path.display(), warning.message)
+                        }
+                        _ => println!("⚠️ {}", warning.message),
+                    }
+                }
+            }
+            0
+        }
+        CheckOutcome::Failed {
+            line,
+            column,
+            key,
+            message,
+            hint,
+        } => {
+            eprintln!("❌ {}:{line}:{column}", path.display());
+            if let Some(key) = key {
+                eprintln!("   key:   {key}");
+            }
+            eprintln!("   error: {message}");
+            eprintln!("   hint:  {hint}");
+            1
+        }
+    }
+}
+
+fn edit(command: &ConfigCommand) -> i32 {
+    let path = active_config_path(command.config_path.as_deref());
+
+    let Some((program, extra_args)) = editor_command() else {
+        eprintln!("❌ No editor configured (set $VISUAL or $EDITOR).");
+        eprintln!("   Edit this file directly instead: {}", path.display());
+        return 1;
+    };
+
+    if !path.exists()
+        && let Err(err) = write_default_at(&path)
+    {
+        eprintln!("❌ Could not create {}: {err}", path.display());
+        return 1;
+    }
+
+    let status = Command::new(&program).args(&extra_args).arg(&path).status();
+
+    match status {
+        Ok(status) if status.success() => 0,
+        Ok(status) => {
+            eprintln!("❌ {} exited with {status}", program.display());
+            1
+        }
+        Err(err) => {
+            eprintln!("❌ Could not run {}: {err}", program.display());
+            eprintln!("   Edit this file directly instead: {}", path.display());
+            1
+        }
+    }
+}
+
+fn write_default_at(path: &Path) -> io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(path, super::defaults::DEFAULT_CONFIG)
+}
+
+/// Resolves the editor from `$VISUAL`, then `$EDITOR`.
+fn editor_command() -> Option<(PathBuf, Vec<String>)> {
+    for key in ["VISUAL", "EDITOR"] {
+        let Some(value) = std::env::var_os(key) else {
+            continue;
+        };
+        let value = value.to_string_lossy().trim().to_string();
+        if value.is_empty() {
+            continue;
+        }
+        let mut parts = value.split_whitespace();
+        let program = PathBuf::from(parts.next()?);
+        return Some((program, parts.map(str::to_string).collect()));
+    }
+    None
+}
+
+fn show(command: &ConfigCommand, overrides: &CliOverrides) -> i32 {
+    let (config, source) = match effective_config(command, overrides) {
+        Ok(result) => result,
+        Err(err) => {
+            eprintln!("❌ {err}");
+            eprintln!("   hint: run `infors config check` to locate the problem");
+            return 1;
+        }
+    };
+
+    let body = match serde_json::to_string_pretty(&config) {
+        Ok(body) => body,
+        Err(err) => {
+            eprintln!("❌ Could not render the configuration: {err}");
+            return 1;
+        }
+    };
+
+    println!("// Effective infors configuration: defaults <- {source} <- CLI flags");
+    println!("{body}");
+    0
+}
+
+/// Resolves what actually runs: built-in defaults, then the file, then flags.
+fn effective_config(
+    command: &ConfigCommand,
+    overrides: &CliOverrides,
+) -> Result<(Config, String), String> {
+    let mut config = if command.use_defaults {
+        super::default_config()
+    } else {
+        super::load_config_at(command.config_path.as_deref())?
+    };
+
+    if config.layout.is_empty() {
+        config.layout = super::default_layout();
+    }
+    if config.logo.is_none() {
+        config.logo = Some(settings::Logo::default());
+    }
+    if config.schema.is_none() {
+        config.schema = Some(super::SCHEMA_URL.to_string());
+    }
+
+    let mut flags = config.flags.clone();
+    crate::apply_flag_overrides(&mut flags, overrides)?;
+    config.flags = flags;
+
+    let mut layout = config.layout.clone();
+    if let Some(names) = &overrides.modules {
+        layout = names
+            .iter()
+            .map(|name| {
+                settings::LayoutItem::Module(settings::ModuleEntry {
+                    module_type: Some(name.clone()),
+                    ..Default::default()
+                })
+            })
+            .collect();
+    }
+    crate::apply_layout_overrides(&mut layout, overrides);
+    config.layout = layout;
+
+    let source = if command.use_defaults {
+        "built-in defaults".to_string()
+    } else {
+        active_config_path(command.config_path.as_deref())
+            .display()
+            .to_string()
+    };
+
+    Ok((config, source))
+}
+
+/// The `infors config --help` text.
+pub fn help() -> &'static str {
+    r#"🧠 infors config — inspect and repair your config.jsonc
+
+USAGE:
+  infors config <SUBCOMMAND> [OPTIONS]
+
+SUBCOMMANDS:
+  path          Print the active config path (--shell for an export line)
+  init          Write the default config when missing (--force to overwrite)
+  check         Parse the config and report OK, or a precise error with line:column
+  edit          Open the config in $VISUAL / $EDITOR
+  show          Print the effective merged config (defaults + file + --flags) as JSONC
+  schema        Print the bundled JSON Schema
+
+OPTIONS:
+      --config <path>  Use a specific config file
+      --no-config      Ignore config files and use built-in defaults
+      --shell          (path) print `export XDG_CONFIG_HOME=...`
+  -f, --force          (init) overwrite an existing config with the defaults
+  -h, --help           Show this help message and exit
+
+EXAMPLES:
+  infors config path                 📍 Where is my config?
+  infors config check                ✅ Does it parse?
+  infors config init                 🔧 Create it if missing
+  infors config show                 👀 What values actually run?
+  infors config show --memory-unit gib  🔬 …including this flag
+  infors config schema               🧾 Feed it to your editor/LSP
+  infors config edit                 ✏️  Change it in $EDITOR
+"#
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(items: &[&str]) -> Vec<String> {
+        items.iter().map(|item| item.to_string()).collect()
+    }
+
+    #[test]
+    fn parses_every_subcommand() {
+        for name in SUBCOMMANDS {
+            let parsed = parse(&args(&[name]), None, false)
+                .expect("parse succeeds")
+                .expect("action present");
+            assert_eq!(parsed.action.name(), *name);
+        }
+    }
+
+    #[test]
+    fn bare_config_asks_for_help() {
+        assert!(parse(&[], None, false).expect("ok").is_none());
+        assert!(
+            parse(&args(&["--help"]), None, false)
+                .expect("ok")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn rejects_unknown_subcommand_with_suggestion() {
+        let err = parse(&args(&["chek"]), None, false).expect_err("should fail");
+        assert!(err.contains("unknown subcommand `chek`"));
+        assert!(err.contains("did you mean `check`"));
+    }
+
+    #[test]
+    fn carries_config_flag_from_before_the_subcommand() {
+        let parsed = parse(&args(&["check"]), Some("/tmp/custom.jsonc"), false)
+            .expect("ok")
+            .expect("action");
+        assert_eq!(parsed.config_path.as_deref(), Some("/tmp/custom.jsonc"));
+    }
+
+    #[test]
+    fn accepts_flags_after_the_subcommand() {
+        let parsed = parse(&args(&["show", "--config", "/tmp/x.jsonc"]), None, false)
+            .expect("ok")
+            .expect("action");
+        assert_eq!(parsed.config_path.as_deref(), Some("/tmp/x.jsonc"));
+    }
+
+    #[test]
+    fn validates_flag_scope() {
+        assert!(parse(&args(&["init", "--shell"]), None, false).is_err());
+        assert!(parse(&args(&["check", "--force"]), None, false).is_err());
+        assert!(parse(&args(&["path", "--shell"]), None, false).is_ok());
+        assert!(parse(&args(&["init", "--force"]), None, false).is_ok());
+    }
+
+    #[test]
+    fn rejects_unknown_option() {
+        let err = parse(&args(&["show", "--json"]), None, false).expect_err("should fail");
+        assert!(err.contains("unknown option `--json`"));
+    }
+
+    #[test]
+    fn missing_config_value_is_an_error() {
+        let err = parse(&args(&["check", "--config"]), None, false).expect_err("should fail");
+        assert!(err.contains("requires a path"));
+    }
+
+    #[test]
+    fn editor_prefers_visual_over_editor() {
+        use crate::test_utils::EnvLock;
+
+        let lock = EnvLock::acquire(&["VISUAL", "EDITOR"]);
+        lock.remove_var("VISUAL");
+        lock.set_var("EDITOR", "nano");
+        assert_eq!(
+            editor_command().map(|(program, _)| program),
+            Some(PathBuf::from("nano"))
+        );
+
+        lock.set_var("VISUAL", "code --wait");
+        let (program, extra) = editor_command().expect("editor resolved");
+        assert_eq!(program, PathBuf::from("code"));
+        assert_eq!(extra, vec!["--wait".to_string()]);
+
+        lock.set_var("VISUAL", "  ");
+        lock.remove_var("EDITOR");
+        assert_eq!(editor_command(), None);
+    }
+
+    #[test]
+    fn effective_config_uses_built_in_defaults() {
+        let command = parse(&args(&["show"]), None, true)
+            .expect("ok")
+            .expect("action");
+        let (config, source) =
+            effective_config(&command, &CliOverrides::default()).expect("resolved");
+
+        assert_eq!(source, "built-in defaults");
+        assert_eq!(config.flags, settings::Flags::default());
+        assert!(!config.layout.is_empty());
+        assert!(config.logo.is_some());
+        assert!(config.schema.is_some());
+
+        let rendered = serde_json::to_string_pretty(&config).expect("serialize");
+        assert!(rendered.contains("\"modules\""));
+        assert!(rendered.contains("\"memory_unit\": \"mib\""));
+        assert!(!rendered.contains(": null"));
+    }
+
+    #[test]
+    fn effective_config_merges_file_over_defaults() {
+        let dir = crate::test_utils::TempDir::new("show-merge");
+        let path = dir.write(
+            "config.jsonc",
+            "{ flags: { memory_unit: \"gib\" }, modules: [ { type: \"cpu\" } ] }",
+        );
+
+        let command = parse(&args(&["show"]), Some(path.to_str().unwrap()), false)
+            .expect("ok")
+            .expect("action");
+        let (config, source) = effective_config(&command, &CliOverrides::default()).expect("ok");
+
+        assert!(source.ends_with("config.jsonc"));
+        assert_eq!(config.flags.memory_unit, "gib");
+        assert_eq!(config.flags.cpu_brand, settings::Flags::default().cpu_brand);
+        assert_eq!(config.layout.len(), 1);
+    }
+
+    #[test]
+    fn effective_config_applies_flags_and_module_filters() {
+        let mut overrides = CliOverrides::default();
+        overrides.flags.insert("memory_unit".into(), "gib".into());
+
+        let command = parse(&args(&["show"]), None, true)
+            .expect("ok")
+            .expect("action");
+        let (config, _) = effective_config(&command, &overrides).expect("ok");
+        assert_eq!(config.flags.memory_unit, "gib");
+
+        overrides.hide_modules.insert("song".into());
+        let (filtered, _) = effective_config(&command, &overrides).expect("ok");
+        assert!(filtered.layout.len() < config.layout.len());
+    }
+
+    #[cfg(unix)]
+    fn with_config_home(dir: &crate::test_utils::TempDir) -> crate::test_utils::EnvLock {
+        let lock = crate::test_utils::EnvLock::acquire(&["XDG_CONFIG_HOME"]);
+        lock.set_var("XDG_CONFIG_HOME", dir.path().to_str().expect("utf-8 path"));
+        lock
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn init_writes_defaults_keeps_existing_and_honors_force() {
+        let dir = crate::test_utils::TempDir::new("init");
+        let _lock = with_config_home(&dir);
+        let path = dir.path().join("infors").join("config.jsonc");
+
+        let init = parse(&args(&["init"]), None, false)
+            .expect("ok")
+            .expect("action");
+        assert_eq!(run(&init, &CliOverrides::default()), 0);
+        assert!(path.exists(), "init should create the config");
+
+        std::fs::write(&path, "{ flags: { memory_unit: \"gib\" } }").expect("write custom");
+        assert_eq!(run(&init, &CliOverrides::default()), 0);
+        assert!(
+            std::fs::read_to_string(&path)
+                .expect("read")
+                .contains("gib"),
+            "init without --force must not overwrite"
+        );
+
+        let forced = parse(&args(&["init", "--force"]), None, false)
+            .expect("ok")
+            .expect("action");
+        assert_eq!(run(&forced, &CliOverrides::default()), 0);
+        let restored = std::fs::read_to_string(&path).expect("read");
+        assert!(restored.contains("Unified configuration for infors"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn check_passes_valid_fixture_and_fails_broken_ones() {
+        let dir = crate::test_utils::TempDir::new("check");
+        let _lock = with_config_home(&dir);
+        std::fs::create_dir_all(dir.path().join("infors")).expect("create config dir");
+        let path = dir.path().join("infors").join("config.jsonc");
+
+        std::fs::write(&path, "{ flags: { memory_unit: \"gib\" } }").expect("write valid");
+        let check = parse(&args(&["check"]), None, false)
+            .expect("ok")
+            .expect("action");
+        assert_eq!(run(&check, &CliOverrides::default()), 0);
+
+        std::fs::write(&path, "{\n \"flags\": {\n  \"cpu_brand\": 1\n }\n}\n")
+            .expect("write broken");
+        assert_eq!(run(&check, &CliOverrides::default()), 1);
+
+        std::fs::remove_file(&path).expect("remove fixture");
+        assert_eq!(run(&check, &CliOverrides::default()), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn path_and_check_follow_the_config_flag() {
+        let dir = crate::test_utils::TempDir::new("custom");
+        let path = dir.write("custom.jsonc", "{ flags: { memory_unit: \"kib\" } }");
+
+        let check = parse(&args(&["check"]), Some(path.to_str().unwrap()), false)
+            .expect("ok")
+            .expect("action");
+        assert_eq!(run(&check, &CliOverrides::default()), 0);
+
+        let missing = dir.path().join("nope.jsonc");
+        let broken = parse(&args(&["check"]), Some(missing.to_str().unwrap()), false)
+            .expect("ok")
+            .expect("action");
+        assert_eq!(run(&broken, &CliOverrides::default()), 1);
+    }
+}

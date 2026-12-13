@@ -9,6 +9,7 @@ written in Rust.
 .IP
 .EX
 infors [OPTIONS]
+infors config <SUBCOMMAND> [OPTIONS]
 .EE
 .SS DESCRIPTION
 \f[B]infors\f[R] is a modern, fast, and highly configurable system
@@ -227,6 +228,59 @@ Boolean toggles follow a paired pattern\[em]use
 \f[CR]\-\-shell\-path\f[R] / \f[CR]\-\-no\-shell\-path\f[R],
 \f[CR]\-\-memory\-percent\f[R] / \f[CR]\-\-no\-memory\-percent\f[R],
 \f[CR]\-\-refresh\-rate\f[R] / \f[CR]\-\-no\-refresh\-rate\f[R], etc.
+.SS SUBCOMMANDS
+.IP \[bu] 2
+\f[CR]config path [\-\-shell]\f[R]
+.PD 0
+.P
+.PD
+Print the active config path.
+With \f[CR]\-\-shell\f[R], print an
+\f[CR]export XDG_CONFIG_HOME=\"...\"\f[R] line instead.
+.IP \[bu] 2
+\f[CR]config init [\-\-force]\f[R]
+.PD 0
+.P
+.PD
+Write the bundled default config when the file is missing.
+\f[CR]\-\-force\f[R] overwrites an existing file with the
+defaults.
+.IP \[bu] 2
+\f[CR]config check\f[R]
+.PD 0
+.P
+.PD
+Parse the active config (or the \f[CR]\-\-config\f[R] path).
+On failure it reports \f[CR]file:line:column\f[R], the offending
+key, and a hint.
+Exits \f[CR]0\f[R] when the file parses and \f[CR]1\f[R]
+otherwise.
+.IP \[bu] 2
+\f[CR]config edit\f[R]
+.PD 0
+.P
+.PD
+Open the config in \f[CR]$VISUAL\f[R], falling back to
+\f[CR]$EDITOR\f[R].
+Prints a clear error when neither is set.
+.IP \[bu] 2
+\f[CR]config show\f[R]
+.PD 0
+.P
+.PD
+Print the effective configuration\[em]bundled defaults, then the
+file, then any \f[CR]\-\-flags\f[R] given\[em]as JSONC.
+.IP \[bu] 2
+\f[CR]config schema\f[R]
+.PD 0
+.P
+.PD
+Print the bundled JSON Schema so editors can reference it without the
+file on disk.
+.PP
+Unknown keys and unknown module names are reported on stderr as
+warnings with a \[dq]did you mean\[dq] suggestion.
+They never abort a run, so existing configs keep working.
 .SS CONFIGURATION
 infors uses a single JSONC file for configuration, typically located
 at:
@@ -258,6 +312,25 @@ Display system information using the current configuration.
 .P
 .PD
 Show system info with Debian ASCII art, regardless of detected distro.
+.IP \[bu] 2
+\f[CR]infors config path\f[R]
+.PD 0
+.P
+.PD
+Print where the active config lives.
+.IP \[bu] 2
+\f[CR]infors config check\f[R]
+.PD 0
+.P
+.PD
+Validate the config and report the line, column, and key of any
+problem.
+.IP \[bu] 2
+\f[CR]infors config show \-\-memory\-unit gib \-\-only cpu,memory\f[R]
+.PD 0
+.P
+.PD
+Show the effective configuration with those flags applied.
 .IP \[bu] 2
 \f[CR]infors \-\-init\f[R]
 .PD 0
@@ -296,6 +369,10 @@ infors takes piped input and displays it as an ASCII logo.
 \f[B]XDG_CONFIG_HOME\f[R]: Specifies the base directory for
 user\-specific configuration files.
 Defaults to \f[CR]\[ti]/.config\f[R] if not set.
+.IP \[bu] 2
+\f[B]VISUAL\f[R], \f[B]EDITOR\f[R]: Editor used by
+\f[CR]infors config edit\f[R]; \f[CR]VISUAL\f[R] takes
+precedence.
 .SS FILE
 .IP \[bu] 2
 \f[CR]\[ti]/.config/infors/config.jsonc\f[R]
