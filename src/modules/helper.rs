@@ -326,6 +326,7 @@ fn print_completions(shell: &str) {
     }
 }
 
+#[allow(clippy::print_literal)]
 pub fn print_help() {
     println!(
         "{}",
@@ -416,6 +417,7 @@ For more, see the README or run `infors --list-options`.
     );
 }
 
+#[allow(clippy::print_literal)]
 pub fn list_options() {
     println!(
         "{}",
