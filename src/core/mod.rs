@@ -425,10 +425,10 @@ impl Core {
                     continue;
                 }
 
-                if let Some(field_name) = module.field_name() {
-                    if let Some(kind) = ModuleKind::from_field_name(field_name) {
-                        required.insert(kind);
-                    }
+                if let Some(field_name) = module.field_name()
+                    && let Some(kind) = ModuleKind::from_field_name(field_name)
+                {
+                    required.insert(kind);
                 }
             }
         }
