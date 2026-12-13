@@ -39,6 +39,8 @@ fn builtin_art(ascii_distro: &str) -> &'static str {
     }
 
     match (dist.as_str(), small_size) {
+        ("macos", _) | ("apple", _) => APPLE,
+
         ("almalinux", false) | ("alma", false) => ALMALINUX,
 
         ("alpine", true) => ALPINE_SMALL,
@@ -986,6 +988,28 @@ ${c1} #
  ##, ,##,',##, ,##  ,#,   ,
  # # #  # #''# #,,  # #   #
  '#' '##' #  #  ,,# '##;, #"#;
+
+// =====================================================================
+//                              APPLE
+// =====================================================================
+
+const APPLE: &str = r#"${c2}                    'c.
+                 ,xNMM.
+${c1}               .OMMMMo
+               OMMM0,
+     .;loddo:' loolloddol;.
+   cKMMMMMMMMMMNWMMMMMMMMMM0:
+ .KMMMMMMMMMMMMMMMMMMMMMMMWd.
+ XMMMMMMMMMMMMMMMMMMMMMMMX.
+;MMMMMMMMMMMMMMMMMMMMMMMM:
+:MMMMMMMMMMMMMMMMMMMMMMMM:
+.MMMMMMMMMMMMMMMMMMMMMMMMX.
+ kMMMMMMMMMMMMMMMMMMMMMMMMWd.
+ .XMMMMMMMMMMMMMMMMMMMMMMMMMMk
+  .XMMMMMMMMMMMMMMMMMMMMMMMMK.
+    kMMMMMMMMMMMMMMMMMMMMMMd
+     ;KMMMMMMMWXXWMMMMMMMk.
+       .cooc,.    .,coo:."#;
 
 const BSD: &str = r#"${c1}             ,        ,
             /(        )`

@@ -180,6 +180,7 @@ impl FromStr for DiskSubtitle {
 /// - InfoBar: Show used/total and a bar (e.g., "40G / 100G [███]").
 /// - BarInfo: Show bar first, then used/total.
 /// - Bar: Show only the bar.
+#[derive(Debug, Clone, Copy)]
 pub enum DiskDisplay {
     Info,
     Percentage,

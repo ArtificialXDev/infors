@@ -44,6 +44,31 @@ pub fn get_bar(percent: u8) -> String {
     format!("[{}{}]", filled, empty)
 }
 
+/// Formats a byte count the way `df -h` does: binary units, one decimal below
+/// ten units, whole numbers above.
+#[cfg_attr(not(any(target_os = "freebsd", target_os = "macos")), allow(dead_code))]
+pub fn human_size(bytes: u64) -> String {
+    const UNITS: [(u64, &str); 5] = [
+        (1 << 40, "T"),
+        (1 << 30, "G"),
+        (1 << 20, "M"),
+        (1 << 10, "K"),
+        (1, "B"),
+    ];
+
+    for (factor, suffix) in UNITS {
+        if bytes >= factor || factor == 1 {
+            let value = bytes as f64 / factor as f64;
+            if value >= 10.0 || factor == 1 {
+                return format!("{value:.0}{suffix}");
+            }
+            return format!("{value:.1}{suffix}");
+        }
+    }
+
+    format!("{bytes}B")
+}
+
 /// Generates a vector of 2 strings, each containing a row of 8 blocks
 /// colored with different ANSI foreground colors. The first string has
 /// normal colors, the second has bold colors.
@@ -282,6 +307,15 @@ mod tests {
         let visual = get_terminal_color("■");
         assert_eq!(visual.matches('■').count(), 8);
         assert!(visual.contains("\x1b[31m"), "missing ANSI escape: {visual}");
+    }
+
+    #[test]
+    fn human_size_uses_binary_units() {
+        assert_eq!(human_size(0), "0B");
+        assert_eq!(human_size(512), "512B");
+        assert_eq!(human_size(1024), "1.0K");
+        assert_eq!(human_size(500 * 1024 * 1024 * 1024), "500G");
+        assert_eq!(human_size(2 * 1024 * 1024 * 1024 * 1024), "2.0T");
     }
 
     #[test]
