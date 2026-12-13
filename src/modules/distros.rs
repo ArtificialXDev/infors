@@ -7,6 +7,9 @@
 //! `modules::ascii`, and `--ascii_distro` alias resolution all read this table,
 //! so adding a distro is a one-line change here plus its art.
 
+// Windows keeps its own detection; only id/alias normalisation is used there.
+#![cfg_attr(not(target_os = "linux"), allow(dead_code))]
+
 /// How a distro's release stream is described in the `model` field.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Model {

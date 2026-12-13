@@ -24,6 +24,20 @@ pub fn get_distro(display: DistroDisplay) -> String {
     }
 }
 
+/// Logo key for the bundled Windows art: `windows 11`, `windows 10` or
+/// `windows`. `get_product_name` already rewrites an outdated `ProductName` to
+/// Windows 11 when the build number says so.
+pub fn get_logo_id() -> &'static str {
+    let name = get_product_name().to_lowercase();
+    if name.contains("windows 11") {
+        "windows 11"
+    } else if name.contains("windows 10") || name.contains("windows 8") {
+        "windows 10"
+    } else {
+        "windows"
+    }
+}
+
 fn get_product_name() -> String {
     // HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProductName
     let mut name = read_reg_sz(

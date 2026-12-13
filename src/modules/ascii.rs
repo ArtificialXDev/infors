@@ -314,6 +314,8 @@ fn builtin_art(ascii_distro: &str) -> &'static str {
 }
 
 /// True when `key` resolves to art of its own rather than the generic Tux.
+/// Only the Linux distro table consults this.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn has_builtin_logo(key: &str) -> bool {
     !std::ptr::eq(get_builtin_ascii_art(key), DEFAULT)
 }
