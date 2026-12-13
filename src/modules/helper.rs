@@ -402,129 +402,14 @@ fn expect_value(args: &mut impl Iterator<Item = String>, flag: &str) -> Result<S
     }
 }
 
-/// Long options offered by the CLI, used to generate shell completions.
-const LONG_OPTIONS: &[&str] = &[
-    "--version",
-    "--help",
-    "--list-options",
-    "--list-modules",
-    "--completions",
-    "--init",
-    "--reinit",
-    "--config",
-    "--no-config",
-    "--donut",
-    "--json",
-    "--timing",
-    "--no-cache",
-    "--refresh",
-    "--cache-dir",
-    "--no-color",
-    "--plain",
-    "--theme",
-    "--list-themes",
-    "--no-theme",
-    "--modules",
-    "--only",
-    "--hide",
-    "--ascii_distro",
-    "--ascii_colors",
-    "--custom_ascii_path",
-    "--battery-display",
-    "--disk-display",
-    "--disk-subtitle",
-    "--disk-path",
-    "--memory-unit",
-    "--packages",
-    "--package-managers",
-    "--uptime",
-    "--os-age",
-    "--distro-display",
-    "--color-blocks",
-    "--cpu-temp-unit",
-    "--memory-percent",
-    "--no-memory-percent",
-    "--cpu-show-temp",
-    "--no-cpu-show-temp",
-    "--cpu-speed",
-    "--no-cpu-speed",
-    "--cpu-frequency",
-    "--no-cpu-frequency",
-    "--cpu-cores",
-    "--no-cpu-cores",
-    "--cpu-brand",
-    "--no-cpu-brand",
-    "--shell-path",
-    "--no-shell-path",
-    "--shell-version",
-    "--no-shell-version",
-    "--refresh-rate",
-    "--no-refresh-rate",
-    "--de-version",
-    "--no-de-version",
-];
-
-/// Words offered by the shell completions.
-fn completion_words() -> String {
-    let mut words: Vec<&str> = LONG_OPTIONS.to_vec();
-    words.push("config");
-    words.extend(crate::config::cli::SUBCOMMANDS);
-    words.extend(["--shell", "--force"]);
-    words.join(" ")
-}
-
 /// Renders completions for `shell`, or a usage message for unknown shells.
 fn completions(shell: &str) -> String {
-    let words = completion_words();
-    let mut out = String::new();
-
-    match shell.to_ascii_lowercase().as_str() {
-        "bash" => {
-            out.push_str(&format!(
-                "# bash completion for infors\ncomplete -W \"{words}\" infors\n"
-            ));
-        }
-        "zsh" => {
-            out.push_str(&format!("#compdef infors\n_arguments '*: :({words})'\n"));
-        }
-        "fish" => {
-            for option in LONG_OPTIONS {
-                out.push_str(&format!("complete -c infors -l {}\n", &option[2..]));
-            }
-            out.push_str("complete -c infors -n \"__fish_use_subcommand\" -a config -d \"Manage config.jsonc\"\n");
-            for (name, description) in [
-                ("path", "Print the active config path"),
-                ("init", "Write the default config if missing"),
-                ("check", "Validate the config and report errors"),
-                ("edit", "Open the config in $VISUAL/$EDITOR"),
-                ("show", "Print the effective merged config"),
-                ("schema", "Print the bundled JSON Schema"),
-            ] {
-                out.push_str(&format!(
-                    "complete -c infors -n \"__fish_seen_subcommand_from config\" -a {name} -d \"{description}\"\n"
-                ));
-            }
-            for name in crate::config::cli::SUBCOMMANDS {
-                out.push_str(&format!(
-                    "complete -c infors -n \"__fish_seen_subcommand_from {name}\" -l config -r -d \"Config file to use\"\n"
-                ));
-            }
-            out.push_str("complete -c infors -n \"__fish_seen_subcommand_from path\" -l shell -d \"Print an export line\"\n");
-            out.push_str("complete -c infors -n \"__fish_seen_subcommand_from init\" -l force -s f -d \"Overwrite existing config\"\n");
-        }
-        other => {
-            out.push_str(&format!("❌ Unsupported shell: {other}\n"));
-            out.push_str("⚠️ Supported shells: bash, zsh, fish\n");
-        }
-    }
-
-    out
+    crate::cli::completions::render(shell)
 }
 
-#[allow(clippy::print_literal)]
-pub fn print_help() {
-    println!(
-        "{}",
+/// The full `--help` text, with its option block rendered from the CLI table.
+pub fn help_text() -> String {
+    let mut text = String::from(
         r#"🧠 infors — Minimal, Stylish System Info for Your Terminal
 
 USAGE:
@@ -540,55 +425,11 @@ SUBCOMMANDS:
   config schema            Print the bundled JSON Schema
 
 OPTIONS:
-  -V, --version            Print version information and exit
-  -h, --help               Show this help message and exit
-  -i, --init               Create the default config file in ~/.config/infors/
-  -r, --reinit             Reinitialize the config file to defaults
-  -l, --list-options       Show all available config options and values
-      --config <path>      Load configuration from a custom file
-      --no-config          Ignore config files and use built-in defaults
-      --donut              Spin the ASCII logo as a 3D donut (Ctrl+C to exit)
-      --json               Print collected system info as JSON and exit
-      --timing             Print per-module wall time to stderr
-      --no-cache           Disable the on-disk cache for this run
-      --refresh            Ignore cached values and rewrite the cache
-      --cache-dir <path>   Override the cache directory
-      --no-color, --plain  Disable ANSI colors in the output
-      --theme <name>       Use a color theme, bundled or from the themes dir
-      --list-themes        List every theme with its source and preview line
-      --no-theme           Ignore config/CLI themes and use the built-in default
-      --modules <list>     Build the layout from a module list (comma-separated)
-      --list-modules       List every module name accepted in the layout
-      --completions <sh>   Print shell completions (bash, zsh, fish)
-
-  --ascii_distro <s>       Override detected distro (e.g., ubuntu, arch, arch_small)
-  --ascii_colors <s>       Override color palette (e.g., 2,7,3 or "distro")
-  --custom_ascii_path <p>  Use ASCII art from the given file path
-
-  --battery-display <mode> Battery output style (off, bar, infobar, barinfo)
-  --disk-display <mode>    Disk output style (info, percentage, infobar, barinfo, bar)
-  --disk-subtitle <mode>   Disk subtitle (name, dir, none, mount)
-  --memory-unit <unit>     Force memory unit (kib, mib, gib)
-  --packages <mode>        Package summary verbosity (off, on, tiny)
-  --uptime <mode>          Uptime shorthand (full, tiny, seconds)
-  --os-age <mode>          OS age shorthand (full, tiny, seconds)
-  --distro-display <mode>  Distro detail level (name, name_version, ...)
-  --color-blocks <glyph>   Glyph used for color swatches
-  --cpu-temp-unit <unit>   CPU temperature unit (C, F, off)
-  --only <list>            Render only listed modules (comma-separated)
-  --hide <list>            Hide listed modules (comma-separated)
-
-  --memory-percent / --no-memory-percent
-  --cpu-show-temp   / --no-cpu-show-temp
-  --cpu-speed       / --no-cpu-speed
-  --cpu-frequency   / --no-cpu-frequency
-  --cpu-cores       / --no-cpu-cores
-  --cpu-brand       / --no-cpu-brand
-  --shell-path      / --no-shell-path
-  --shell-version   / --no-shell-version
-  --refresh-rate    / --no-refresh-rate
-  --de-version      / --no-de-version
-
+"#,
+    );
+    text.push_str(&crate::cli::render_options());
+    text.push_str(
+        r#"
 DESCRIPTION:
   infors is a modern, minimal, and the fastest system info tool,
   written in Rust, designed for terminal enthusiasts.
@@ -631,8 +472,13 @@ TIPS:
   • Tweak `logo.padding` to add margins around the ASCII art
 
 For more, see the README or run `infors --list-options`.
-        "#
+        "#,
     );
+    text
+}
+
+pub fn print_help() {
+    println!("{}", help_text());
 }
 
 #[allow(clippy::print_literal)]

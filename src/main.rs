@@ -1,4 +1,5 @@
 mod cache;
+mod cli;
 mod config;
 mod core;
 mod modules;

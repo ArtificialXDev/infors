@@ -1,0 +1,73 @@
+complete -c infors -l version
+complete -c infors -l help
+complete -c infors -l list-options
+complete -c infors -l list-modules
+complete -c infors -l completions
+complete -c infors -l init
+complete -c infors -l reinit
+complete -c infors -l config
+complete -c infors -l no-config
+complete -c infors -l donut
+complete -c infors -l json
+complete -c infors -l timing
+complete -c infors -l no-cache
+complete -c infors -l refresh
+complete -c infors -l cache-dir
+complete -c infors -l no-color
+complete -c infors -l plain
+complete -c infors -l theme
+complete -c infors -l list-themes
+complete -c infors -l no-theme
+complete -c infors -l modules
+complete -c infors -l only
+complete -c infors -l hide
+complete -c infors -l ascii_distro
+complete -c infors -l ascii_colors
+complete -c infors -l custom_ascii_path
+complete -c infors -l battery-display
+complete -c infors -l disk-display
+complete -c infors -l disk-subtitle
+complete -c infors -l disk-path
+complete -c infors -l memory-unit
+complete -c infors -l packages
+complete -c infors -l package-managers
+complete -c infors -l uptime
+complete -c infors -l os-age
+complete -c infors -l distro-display
+complete -c infors -l color-blocks
+complete -c infors -l cpu-temp-unit
+complete -c infors -l memory-percent
+complete -c infors -l no-memory-percent
+complete -c infors -l cpu-show-temp
+complete -c infors -l no-cpu-show-temp
+complete -c infors -l cpu-speed
+complete -c infors -l no-cpu-speed
+complete -c infors -l cpu-frequency
+complete -c infors -l no-cpu-frequency
+complete -c infors -l cpu-cores
+complete -c infors -l no-cpu-cores
+complete -c infors -l cpu-brand
+complete -c infors -l no-cpu-brand
+complete -c infors -l shell-path
+complete -c infors -l no-shell-path
+complete -c infors -l shell-version
+complete -c infors -l no-shell-version
+complete -c infors -l refresh-rate
+complete -c infors -l no-refresh-rate
+complete -c infors -l de-version
+complete -c infors -l no-de-version
+complete -c infors -n "__fish_use_subcommand" -a config -d "Manage config.jsonc"
+complete -c infors -n "__fish_seen_subcommand_from config" -a path -d "Print the active config path"
+complete -c infors -n "__fish_seen_subcommand_from config" -a init -d "Write the default config if missing"
+complete -c infors -n "__fish_seen_subcommand_from config" -a check -d "Validate the config and report errors"
+complete -c infors -n "__fish_seen_subcommand_from config" -a edit -d "Open the config in $VISUAL/$EDITOR"
+complete -c infors -n "__fish_seen_subcommand_from config" -a show -d "Print the effective merged config"
+complete -c infors -n "__fish_seen_subcommand_from config" -a schema -d "Print the bundled JSON Schema"
+complete -c infors -n "__fish_seen_subcommand_from path" -l config -r -d "Config file to use"
+complete -c infors -n "__fish_seen_subcommand_from init" -l config -r -d "Config file to use"
+complete -c infors -n "__fish_seen_subcommand_from check" -l config -r -d "Config file to use"
+complete -c infors -n "__fish_seen_subcommand_from edit" -l config -r -d "Config file to use"
+complete -c infors -n "__fish_seen_subcommand_from show" -l config -r -d "Config file to use"
+complete -c infors -n "__fish_seen_subcommand_from schema" -l config -r -d "Config file to use"
+complete -c infors -n "__fish_seen_subcommand_from path" -l shell -d "Print an export line"
+complete -c infors -n "__fish_seen_subcommand_from init" -l force -s f -d "Overwrite existing config"
