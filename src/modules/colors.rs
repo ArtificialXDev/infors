@@ -9,9 +9,7 @@ pub fn get_builtin_distro_colors(distro: &str) -> &'static [u8] {
     };
 
     if dist.contains("windows") {
-        if dist.contains("11") {
-            return &[4, 7];
-        } else if dist.contains("10") || dist.contains("8") {
+        if dist.contains("11") || dist.contains("10") || dist.contains("8") {
             return &[4, 7];
         } else {
             return &[1, 2, 4, 3];

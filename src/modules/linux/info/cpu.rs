@@ -73,10 +73,10 @@ pub fn get_cpu(
 
 fn extract_cpu_model(cpuinfo: &str) -> String {
     for line in cpuinfo.lines() {
-        if line.contains("model name") || line.contains("Hardware") || line.contains("Processor") {
-            if let Some((_, val)) = line.split_once(':') {
-                return val.trim().to_string();
-            }
+        if (line.contains("model name") || line.contains("Hardware") || line.contains("Processor"))
+            && let Some((_, val)) = line.split_once(':')
+        {
+            return val.trim().to_string();
         }
     }
     "Unknown CPU".to_string()
@@ -91,10 +91,10 @@ fn count_cores(cpuinfo: &str) -> u32 {
 
 fn extract_speed(cpuinfo: &str) -> Option<u32> {
     for line in cpuinfo.lines() {
-        if line.contains("cpu MHz") {
-            if let Some((_, val)) = line.split_once(':') {
-                return val.trim().parse::<f32>().ok().map(|v| v.round() as u32);
-            }
+        if line.contains("cpu MHz")
+            && let Some((_, val)) = line.split_once(':')
+        {
+            return val.trim().parse::<f32>().ok().map(|v| v.round() as u32);
         }
     }
     None
@@ -111,18 +111,18 @@ fn extract_temp(hwmon_root: &str) -> Option<f32> {
         let name_path = path.join("name");
 
         let name = fs::read_to_string(name_path).ok()?;
-        if name.contains("coretemp") || name.contains("k10temp") || name.contains("cpu_thermal") {
-            if let Ok(entries) = fs::read_dir(&path) {
-                for entry in entries.flatten() {
-                    let file_name = entry.file_name();
-                    let file_name_str = file_name.to_string_lossy();
-                    if file_name_str.starts_with("temp") && file_name_str.ends_with("_input") {
-                        if let Ok(content) = fs::read_to_string(entry.path()) {
-                            if let Ok(raw) = content.trim().parse::<f32>() {
-                                return Some(raw / 1000.0);
-                            }
-                        }
-                    }
+        if (name.contains("coretemp") || name.contains("k10temp") || name.contains("cpu_thermal"))
+            && let Ok(entries) = fs::read_dir(&path)
+        {
+            for entry in entries.flatten() {
+                let file_name = entry.file_name();
+                let file_name_str = file_name.to_string_lossy();
+                if file_name_str.starts_with("temp")
+                    && file_name_str.ends_with("_input")
+                    && let Ok(content) = fs::read_to_string(entry.path())
+                    && let Ok(raw) = content.trim().parse::<f32>()
+                {
+                    return Some(raw / 1000.0);
                 }
             }
         }

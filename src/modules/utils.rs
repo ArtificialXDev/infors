@@ -190,7 +190,7 @@ pub fn get_colors_in_order(color_order: &[u8]) -> HashMap<&'static str, &'static
     // Start with c0 = bold black
     let mut entries: Vec<(&'static str, &'static str)> = vec![("c0", "\x1b[1;30m")];
 
-    let mut used = vec![false; 16]; // support 0–15
+    let mut used = [false; 16]; // support 0–15
 
     // Fill c1 to cX using given color_order
     for (i, &idx) in color_order.iter().enumerate() {

@@ -7,10 +7,10 @@ pub fn get_wm() -> Option<String> {
     if let Ok(runtime) = env::var("XDG_RUNTIME_DIR") {
         let socket = env::var("WAYLAND_DISPLAY").unwrap_or_else(|_| "wayland-0".to_string());
         let path = format!("{}/{}", runtime, socket);
-        if fs::metadata(&path).is_ok() {
-            if let Some(wm) = scan_proc(WAYLAND_WMS) {
-                return Some(wm);
-            }
+        if fs::metadata(&path).is_ok()
+            && let Some(wm) = scan_proc(WAYLAND_WMS)
+        {
+            return Some(wm);
         }
     }
 
