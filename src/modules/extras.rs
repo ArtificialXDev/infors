@@ -114,6 +114,12 @@ pub static EXTRA_MODULES: &[ExtraModule] = &[
         label: "Display",
         collect: display_server,
     },
+    #[cfg(target_os = "linux")]
+    ExtraModule {
+        name: "wsl",
+        label: "WSL",
+        collect: wsl,
+    },
     ExtraModule {
         name: "font",
         label: "Font",
@@ -121,9 +127,23 @@ pub static EXTRA_MODULES: &[ExtraModule] = &[
     },
 ];
 
+/// Extra modules slow enough to be worth caching. Their collector name doubles
+/// as the cache key in `crate::cache::CACHEABLE`.
+pub static CACHED_EXTRAS: &[&str] = &["wsl"];
+
 /// Looks up an extra module by config name.
 pub fn find(name: &str) -> Option<&'static ExtraModule> {
     EXTRA_MODULES.iter().find(|module| module.name == name)
+}
+
+/// Windows build behind WSL, e.g. `Windows 11 build 22631 (WSL 2)`.
+///
+/// Reports nothing outside WSL, so the row is skipped when piped into a layout
+/// on a bare-metal Linux host.
+#[cfg(target_os = "linux")]
+fn wsl() -> Option<String> {
+    let info = crate::modules::linux::system::wsl::detect()?;
+    Some(info.summary())
 }
 
 // ---------------------------------------------------------------------------

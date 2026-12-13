@@ -284,13 +284,13 @@ The `cache` section stores the slowest collectors on disk between runs. It is an
 ```jsonc
 "cache": {
     "enabled": true,
-    "ttl_seconds": { "packages": 86400, "theme": 3600, "wm": 3600 },
+    "ttl_seconds": { "packages": 86400, "theme": 3600, "wm": 3600, "wsl": 86400 },
     "dir": ""
 }
 ```
 
 - **enabled**: Master switch (default `true`). `--no-cache` disables it for a single run.
-- **ttl_seconds**: Per-collector lifetime in seconds. Only `packages`, `theme` and `wm` can be cached; setting a collector to `0` keeps it live.
+- **ttl_seconds**: Per-collector lifetime in seconds. Only `packages`, `theme`, `wm` and the `wsl` module can be cached; setting a collector to `0` keeps it live.
 - **dir**: Cache directory override. Empty uses `$XDG_CACHE_HOME/infors` (`~/.cache/infors`) on Linux and `%LOCALAPPDATA%\infors\cache` on Windows.
 
 Dynamic values — disk usage, memory, uptime, now playing, battery state and CPU frequency — are never cached. Entries carry a schema tag and the collector name, writes are atomic (temp file plus rename), and a failed write is ignored, so a read-only or full filesystem simply runs without the cache. `--refresh` ignores existing entries and rewrites them. To clear the cache, delete the directory.
@@ -490,6 +490,7 @@ These lightweight collectors can be inserted anywhere in the layout (see `infors
 | `init` | Init system |
 | `display_server` | Wayland, X11 or Windows |
 | `font` | UI font |
+| `wsl` | Windows build behind WSL, e.g. `Windows 11 build 22631 (WSL 2)` |
 
 Missing values render as `Unknown`; remove the row from the layout if a module is not useful on your platform.
 

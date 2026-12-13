@@ -53,11 +53,12 @@
         "enabled": { "type": "boolean" },
         "ttl_seconds": {
           "type": "object",
-          "description": "Per-collector lifetime in seconds. Supported collectors: packages, theme, wm; 0 keeps a collector live.",
+          "description": "Per-collector lifetime in seconds. Supported collectors: packages, theme, wm, wsl; 0 keeps a collector live.",
           "properties": {
             "packages": { "type": "integer", "minimum": 0 },
             "theme": { "type": "integer", "minimum": 0 },
-            "wm": { "type": "integer", "minimum": 0 }
+            "wm": { "type": "integer", "minimum": 0 },
+            "wsl": { "type": "integer", "minimum": 0 }
           },
           "additionalProperties": { "type": "integer", "minimum": 0 }
         },

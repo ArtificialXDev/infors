@@ -8,6 +8,25 @@ All notable changes to infors are documented here. The format follows
 
 ### Added
 
+- Table-driven distro detection off `/etc/os-release` (plus `lsb-release`, OpenWrt and Termux
+  fallbacks): `ID`, `ID_LIKE` chains, `NAME`, `PRETTY_NAME`, `VERSION`, `VERSION_ID`,
+  `VERSION_CODENAME` and `ANSI_COLOR` are parsed per os-release(5), and unknown distros fall back to
+  the generic Tux logo showing their pretty name. Newly covered: Ubuntu flavours (Kubuntu, Lubuntu,
+  Xubuntu, Ubuntu MATE, Ubuntu Budgie, Ubuntu Studio, Edubuntu, Ubuntu Kylin, Ubuntu Unity), KDE neon,
+  Pop!_OS, elementary, Zorin, Linux Mint, Kali, Parrot, Raspberry Pi OS, MX, deepin, Debian, Fedora,
+  Nobara, Bazzite, the RHEL family (RHEL, CentOS Stream, AlmaLinux, Rocky, Oracle Linux,
+  Amazon Linux), openSUSE Leap/Tumbleweed, SLES, Alpine, NixOS, Gentoo, Void, Slackware, Solus,
+  Guix, Clear Linux, SteamOS, Asahi, CachyOS, Artix, EndeavourOS, Garuda, Manjaro and Termux.
+- New bundled logos for Gentoo, Void, Slackware, Solus, Guix, Raspberry Pi OS, Kubuntu/Lubuntu/Xubuntu/
+  Ubuntu MATE/Budgie/Studio/Kylin/Unity, Oracle Linux, SLES, SteamOS, Asahi, CachyOS, Nobara, Bazzite
+  and Termux, plus distro aliases for `--ascii_distro` (`mint`, `pop`, `tumbleweed`, `rhel`, `ol`,
+  `raspios`, `cachy os`, …).
+- WSL detection (`WSL_DISTRO_NAME`, `/proc/version`): the distro line names the WSL distro and the new
+  `wsl` module reports the Windows build, e.g. `Windows 11 build 22631 (WSL 2)`. The value is cached.
+- Package counting now also covers `nix`, `guix`, `pkg` (Termux) and snap/flatpak app directories, and
+  probes databases on disk instead of walking `PATH` per manager; `rpm` and `xbps` are the only two
+  managers still shelled out to.
+
 - Optional on-disk cache for the slow collectors (`packages`, `theme`, `wm`) with the `cache` config section
   (`enabled`, `ttl_seconds`, `dir`) and the `--no-cache`, `--refresh` and `--cache-dir <path>` flags.
   Dynamic values (disk, memory, uptime, song, battery, CPU frequency) are never cached; corrupt, truncated or

@@ -28,7 +28,12 @@ use crate::{
         packages::get_packages,
         shell::get_shell,
         song::get_song,
-        system::{distro::get_distro, kernel::get_kernel, model::get_model, os::get_os},
+        system::{
+            distro::{get_distro, get_logo_id},
+            kernel::get_kernel,
+            model::get_model,
+            os::get_os,
+        },
         theme::{self as color_theme, Theme},
         title::get_titles,
         utils::{
@@ -716,8 +721,14 @@ impl Core {
             }
             ModuleKind::Extra(name) => {
                 if let Some(extra) = crate::modules::extras::find(name) {
-                    data.extras
-                        .insert(extra.name.to_string(), (extra.collect)());
+                    let value = if crate::modules::extras::CACHED_EXTRAS.contains(&extra.name) {
+                        let (value, cached) = context.cache.resolve(extra.name, "", extra.collect);
+                        from_cache = cached;
+                        value
+                    } else {
+                        (extra.collect)()
+                    };
+                    data.extras.insert(extra.name.to_string(), value);
                 }
             }
         }
@@ -829,8 +840,8 @@ impl Core {
         };
 
         let resolved_distro = match ascii_distro_value {
-            "auto" => get_distro(DistroDisplay::Name),
-            "auto_small" => format!("{}_small", get_distro(DistroDisplay::Name)),
+            "auto" => get_logo_id().to_string(),
+            "auto_small" => format!("{}_small", get_logo_id()),
             other => other.to_string(),
         };
 
@@ -842,7 +853,7 @@ impl Core {
         // Load Colors. An explicit `ascii_colors` value always wins; with the
         // default "distro" setting the theme supplies the ASCII palette.
         let mut distro_colors = if &resolved_distro == "off" {
-            get_distro_colors(&get_distro(DistroDisplay::Name))
+            get_distro_colors(get_logo_id())
         } else {
             match ascii_color_value {
                 "distro" => get_distro_colors(&resolved_distro),

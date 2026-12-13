@@ -24,10 +24,17 @@ pub const SCHEMA_VERSION: u32 = 1;
 
 /// Collectors that cost enough to be worth caching, with their default TTLs.
 ///
-/// Measured on a warm machine (release build): `packages` ~24 ms, `theme`
-/// ~21 ms and `wm` ~17 ms; every other collector stays well under 10 ms, so
-/// caching them would only add I/O. Everything not listed here is live data.
-const CACHEABLE: &[(&str, u64)] = &[("packages", 86_400), ("theme", 3_600), ("wm", 3_600)];
+/// Measured on a warm machine (release build): `theme` ~21 ms, `wm` ~17 ms, and
+/// `packages` up to ~25 ms on hosts that shell out to `rpm`/`xbps`; every other
+/// collector stays well under 10 ms, so caching them would only add I/O.
+/// Everything not listed here is live data.
+const CACHEABLE: &[(&str, u64)] = &[
+    ("packages", 86_400),
+    ("theme", 3_600),
+    ("wm", 3_600),
+    // The Windows build behind WSL only changes on a Windows update.
+    ("wsl", 86_400),
+];
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
