@@ -140,6 +140,26 @@ impl Cache {
         })
     }
 
+    /// A fingerprint of the current graphical session. Desktop values (WM,
+    /// theme) are only reused inside the session that produced them, so a
+    /// second login, a different `DISPLAY` or a headless run never sees another
+    /// session's cached value.
+    pub fn session_fingerprint() -> String {
+        [
+            "XDG_SESSION_ID",
+            "XDG_SESSION_TYPE",
+            "DISPLAY",
+            "WAYLAND_DISPLAY",
+            "XDG_RUNTIME_DIR",
+            "DESKTOP_SESSION",
+            "XDG_CURRENT_DESKTOP",
+        ]
+        .iter()
+        .map(|key| format!("{key}={}", std::env::var(key).unwrap_or_default()))
+        .collect::<Vec<_>>()
+        .join(";")
+    }
+
     /// Returns the cached value for `collector`/`variant` when it is fresh,
     /// otherwise runs `compute` and stores the result. The flag reports whether
     /// the returned value came from the cache.
@@ -154,7 +174,11 @@ impl Cache {
 
         if self.config.refresh {
             let value = compute();
-            self.store(collector, variant, &value, unix_now());
+            if !self.store(collector, variant, &value, unix_now()) {
+                // The refreshed value is unavailable: drop the old entry so the
+                // next ordinary run cannot resurrect it.
+                self.invalidate(collector);
+            }
             return (value, false);
         }
 
@@ -199,13 +223,21 @@ impl Cache {
         Some(entry.payload)
     }
 
-    fn store<T: Serialize>(&self, collector: &str, variant: &str, value: &T, created_unix: u64) {
+    /// Writes an entry, returning `false` when nothing was persisted (a
+    /// `null` payload or any I/O failure).
+    fn store<T: Serialize>(
+        &self,
+        collector: &str,
+        variant: &str,
+        value: &T,
+        created_unix: u64,
+    ) -> bool {
         let Ok(payload) = serde_json::to_value(value) else {
-            return;
+            return false;
         };
         // `null` means "collector had nothing to report"; never persist that.
         if payload.is_null() {
-            return;
+            return false;
         }
 
         let entry = Entry {
@@ -216,11 +248,11 @@ impl Cache {
             payload,
         };
         let Ok(bytes) = serde_json::to_vec(&entry) else {
-            return;
+            return false;
         };
 
         let Some(dir) = self.dir() else {
-            return;
+            return false;
         };
 
         // Unique temp name so concurrent runs never clobber each other's temp
@@ -232,10 +264,20 @@ impl Cache {
             distinct
         ));
         if fs::write(&temp, &bytes).is_err() {
-            return;
+            return false;
         }
         if fs::rename(&temp, dir.join(format!("{collector}.json"))).is_err() {
             let _ = fs::remove_file(&temp);
+            return false;
+        }
+        true
+    }
+
+    /// Best-effort removal of a collector's entry. Used when an explicit
+    /// refresh discovers the value is no longer available.
+    fn invalidate(&self, collector: &str) {
+        if let Some(dir) = self.dir() {
+            let _ = fs::remove_file(dir.join(format!("{collector}.json")));
         }
     }
 
@@ -609,6 +651,66 @@ mod tests {
         assert_eq!(value, Some("live".to_string()));
 
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn refresh_to_none_invalidates_the_old_entry() {
+        let dir = unique_dir("refresh_none");
+        let cache = cache_in(&dir);
+        cache.store("wm", "", &Some("i3".to_string()), unix_now());
+        assert!(dir.join("wm.json").exists());
+
+        let refreshing = Cache::new(CacheConfig {
+            enabled: true,
+            refresh: true,
+            dir: Some(dir.clone()),
+            ttl_seconds: default_ttl_map(),
+        });
+        let (value, cached): (Option<String>, bool) = refreshing.resolve("wm", "", || None);
+        assert!(!cached);
+        assert_eq!(value, None);
+        assert!(
+            !dir.join("wm.json").exists(),
+            "a refreshed absent value must drop the stale entry"
+        );
+
+        // An ordinary lookup afterwards must not resurrect the old value.
+        let ordinary = cache_in(&dir);
+        let (value, cached): (Option<String>, bool) =
+            ordinary.resolve("wm", "", || Some("sway".to_string()));
+        assert!(!cached);
+        assert_eq!(value, Some("sway".to_string()));
+
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn session_fingerprint_tracks_display_context() {
+        let env_lock = crate::test_utils::EnvLock::acquire(&[
+            "DISPLAY",
+            "WAYLAND_DISPLAY",
+            "XDG_SESSION_ID",
+            "XDG_SESSION_TYPE",
+            "XDG_RUNTIME_DIR",
+            "DESKTOP_SESSION",
+            "XDG_CURRENT_DESKTOP",
+        ]);
+
+        env_lock.set_var("DISPLAY", ":7");
+        env_lock.remove_var("WAYLAND_DISPLAY");
+        let x11 = Cache::session_fingerprint();
+        assert!(x11.contains("DISPLAY=:7"), "{x11}");
+
+        env_lock.set_var("DISPLAY", ":8");
+        let other = Cache::session_fingerprint();
+        assert_ne!(x11, other, "different displays must not share a variant");
+
+        env_lock.remove_var("DISPLAY");
+        env_lock.set_var("WAYLAND_DISPLAY", "wayland-0");
+        let wayland = Cache::session_fingerprint();
+        assert_ne!(other, wayland);
+
+        drop(env_lock);
     }
 
     #[test]

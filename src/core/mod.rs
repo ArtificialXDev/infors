@@ -178,7 +178,10 @@ impl CollectContext {
     fn get_wm(&self) -> Option<String> {
         self.wm
             .get_or_init(|| {
-                let (wm, cached) = self.cache.resolve("wm", "", get_wm);
+                // Scope the entry to the graphical session: a second login or a
+                // different DISPLAY must not reuse this WM name.
+                let variant = Cache::session_fingerprint();
+                let (wm, cached) = self.cache.resolve("wm", &variant, get_wm);
                 let _ = self.wm_from_cache.set(cached);
                 wm
             })
@@ -664,7 +667,14 @@ impl Core {
             ModuleKind::Theme => {
                 let de = context.get_de();
                 data.de = de.clone();
-                let variant = de.as_deref().unwrap_or("").to_ascii_lowercase();
+                // Key on the DE *and* the session: `get_theme` only reports a
+                // theme when a display is present, so a headless run must never
+                // hit a graphical session's entry.
+                let variant = format!(
+                    "de={};{}",
+                    de.as_deref().unwrap_or("").to_ascii_lowercase(),
+                    Cache::session_fingerprint()
+                );
                 let (theme, cached) = context
                     .cache
                     .resolve("theme", &variant, || get_theme(de.as_deref()));
@@ -861,9 +871,24 @@ mod tests {
     use super::*;
     use crate::cache::{CacheConfig, default_ttl_map};
     use crate::config::settings::ModuleEntry;
+    use crate::test_utils::EnvLock;
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    /// Serializes with the other tests that mutate session-related environment
+    /// variables, so live collectors see a stable DISPLAY/WAYLAND context.
+    fn session_env_lock() -> EnvLock {
+        EnvLock::acquire(&[
+            "DISPLAY",
+            "WAYLAND_DISPLAY",
+            "XDG_RUNTIME_DIR",
+            "XDG_SESSION_ID",
+            "XDG_SESSION_TYPE",
+            "DESKTOP_SESSION",
+            "XDG_CURRENT_DESKTOP",
+        ])
+    }
 
     fn temp_dir(label: &str) -> PathBuf {
         let unique = SystemTime::now()
@@ -896,6 +921,7 @@ mod tests {
 
     #[test]
     fn json_is_byte_identical_cold_and_warm() {
+        let _env = session_env_lock();
         let dir = temp_dir("json_identical");
         let layout = layout_for(&["packages", "wm", "theme"]);
 
@@ -928,6 +954,7 @@ mod tests {
 
     #[test]
     fn json_shape_is_unchanged_by_timing() {
+        let _env = session_env_lock();
         let dir = temp_dir("timing_json");
         let mut core_ = Core::new_with(
             settings::Flags::default(),
@@ -944,6 +971,7 @@ mod tests {
 
     #[test]
     fn dynamic_modules_never_write_cache_files() {
+        let _env = session_env_lock();
         let dir = temp_dir("dynamic_modules");
         let mut core_ = Core::new_with(
             settings::Flags::default(),
@@ -964,6 +992,7 @@ mod tests {
 
     #[test]
     fn corrupt_cache_file_does_not_break_collection() {
+        let _env = session_env_lock();
         let dir = temp_dir("corrupt_core");
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("packages.json"), b"\x00\x01garbage").unwrap();
