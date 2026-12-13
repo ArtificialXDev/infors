@@ -19,6 +19,8 @@ pub fn get_builtin_distro_colors(distro: &str) -> &'static [u8] {
     }
 
     match (dist.as_str(), small_size) {
+        ("macos", _) | ("apple", _) => &[7, 8],
+
         ("almalinux", false) | ("alma", false) => &[1, 3, 4, 2, 6],
 
         ("alpine", true) => &[4, 7],
