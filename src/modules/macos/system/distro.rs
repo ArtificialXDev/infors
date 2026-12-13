@@ -9,6 +9,11 @@ pub fn get_distro(format: DistroDisplay) -> String {
     parsers::format_macos_distro(&info, format)
 }
 
+/// Canonical logo key for `auto` ASCII art. Every Mac runs the same Apple art.
+pub fn get_logo_id() -> &'static str {
+    "macos"
+}
+
 /// The system plist is authoritative and needs no subprocess.
 fn read_plist() -> Option<OsVersion> {
     let contents = std::fs::read_to_string(SYSTEM_VERSION_PLIST).ok()?;

@@ -1,5 +1,11 @@
 use crate::modules::{enums::DistroDisplay, parsers, sysctl};
 
+/// Canonical logo key for `auto` ASCII art; the FreeBSD art is shared by all
+/// releases.
+pub fn get_logo_id() -> &'static str {
+    "freebsd"
+}
+
 pub fn get_distro(format: DistroDisplay) -> String {
     let version = sysctl::uname_release().unwrap_or_default();
     if version.is_empty() {
