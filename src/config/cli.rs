@@ -343,7 +343,7 @@ fn split_command(value: &str) -> Vec<String> {
                 quote = None;
             } else if active == '"'
                 && character == '\\'
-                && matches!(chars.peek(), Some('"') | Some('\\'))
+                && chars.peek() == Some(&'"')
                 && let Some(escaped) = chars.next()
             {
                 current.push(escaped);
@@ -360,7 +360,7 @@ fn split_command(value: &str) -> Vec<String> {
                 started = true;
             }
             '\\' => match chars.peek().copied() {
-                Some(next) if matches!(next, '"' | '\'' | '\\') || next.is_whitespace() => {
+                Some(next) if matches!(next, '"' | '\'') || next.is_whitespace() => {
                     chars.next();
                     current.push(next);
                     started = true;
@@ -601,6 +601,14 @@ mod tests {
         assert_eq!(
             split_command(r"C:\Program\ Files\editor.exe"),
             vec![r"C:\Program Files\editor.exe"]
+        );
+        assert_eq!(
+            split_command(r"\\server\share\editor.exe"),
+            vec![r"\\server\share\editor.exe"]
+        );
+        assert_eq!(
+            split_command(r#""\\server\share\editor.exe" --wait"#),
+            vec![r"\\server\share\editor.exe", "--wait"]
         );
         assert_eq!(
             split_command(r#""a \"quoted\" b" c"#),
