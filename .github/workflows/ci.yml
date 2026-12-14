@@ -52,7 +52,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxrandr-dev
+        # The packages are normally already installed or resolvable without an
+        # index refresh, so try that first: `ubuntu-latest` images can carry a
+        # third-party apt source that now answers 403 (`resolute InRelease` from
+        # packages.microsoft.com), which makes a bare `apt-get update` fail on a
+        # repository we do not use. Only when the install itself fails do we drop
+        # that source and let `update` reach the Ubuntu mirrors. Nothing is
+        # silenced: if the libraries are genuinely unavailable the step still fails.
+        run: |
+          packages=(libx11-dev libxrandr-dev)
+          if ! sudo apt-get install -y --no-install-recommends "${packages[@]}"; then
+            sudo find /etc/apt/sources.list.d -name '*microsoft*' -delete
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends "${packages[@]}"
+          fi
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
@@ -80,7 +93,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxrandr-dev
+        # The packages are normally already installed or resolvable without an
+        # index refresh, so try that first: `ubuntu-latest` images can carry a
+        # third-party apt source that now answers 403 (`resolute InRelease` from
+        # packages.microsoft.com), which makes a bare `apt-get update` fail on a
+        # repository we do not use. Only when the install itself fails do we drop
+        # that source and let `update` reach the Ubuntu mirrors. Nothing is
+        # silenced: if the libraries are genuinely unavailable the step still fails.
+        run: |
+          packages=(libx11-dev libxrandr-dev)
+          if ! sudo apt-get install -y --no-install-recommends "${packages[@]}"; then
+            sudo find /etc/apt/sources.list.d -name '*microsoft*' -delete
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends "${packages[@]}"
+          fi
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
@@ -98,7 +124,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxrandr-dev
+        # The packages are normally already installed or resolvable without an
+        # index refresh, so try that first: `ubuntu-latest` images can carry a
+        # third-party apt source that now answers 403 (`resolute InRelease` from
+        # packages.microsoft.com), which makes a bare `apt-get update` fail on a
+        # repository we do not use. Only when the install itself fails do we drop
+        # that source and let `update` reach the Ubuntu mirrors. Nothing is
+        # silenced: if the libraries are genuinely unavailable the step still fails.
+        run: |
+          packages=(libx11-dev libxrandr-dev)
+          if ! sudo apt-get install -y --no-install-recommends "${packages[@]}"; then
+            sudo find /etc/apt/sources.list.d -name '*microsoft*' -delete
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends "${packages[@]}"
+          fi
       - name: Check Cargo.toml rust-version matches this leg
         run: |
           declared=$(sed -n 's/^rust-version *= *"\([^"]*\)".*/\1/p' Cargo.toml)
@@ -127,7 +166,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxrandr-dev
+        # The packages are normally already installed or resolvable without an
+        # index refresh, so try that first: `ubuntu-latest` images can carry a
+        # third-party apt source that now answers 403 (`resolute InRelease` from
+        # packages.microsoft.com), which makes a bare `apt-get update` fail on a
+        # repository we do not use. Only when the install itself fails do we drop
+        # that source and let `update` reach the Ubuntu mirrors. Nothing is
+        # silenced: if the libraries are genuinely unavailable the step still fails.
+        run: |
+          packages=(libx11-dev libxrandr-dev)
+          if ! sudo apt-get install -y --no-install-recommends "${packages[@]}"; then
+            sudo find /etc/apt/sources.list.d -name '*microsoft*' -delete
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends "${packages[@]}"
+          fi
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
@@ -145,7 +197,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxrandr-dev
+        # The packages are normally already installed or resolvable without an
+        # index refresh, so try that first: `ubuntu-latest` images can carry a
+        # third-party apt source that now answers 403 (`resolute InRelease` from
+        # packages.microsoft.com), which makes a bare `apt-get update` fail on a
+        # repository we do not use. Only when the install itself fails do we drop
+        # that source and let `update` reach the Ubuntu mirrors. Nothing is
+        # silenced: if the libraries are genuinely unavailable the step still fails.
+        run: |
+          packages=(libx11-dev libxrandr-dev)
+          if ! sudo apt-get install -y --no-install-recommends "${packages[@]}"; then
+            sudo find /etc/apt/sources.list.d -name '*microsoft*' -delete
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends "${packages[@]}"
+          fi
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
@@ -166,7 +231,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxrandr-dev
+        # The packages are normally already installed or resolvable without an
+        # index refresh, so try that first: `ubuntu-latest` images can carry a
+        # third-party apt source that now answers 403 (`resolute InRelease` from
+        # packages.microsoft.com), which makes a bare `apt-get update` fail on a
+        # repository we do not use. Only when the install itself fails do we drop
+        # that source and let `update` reach the Ubuntu mirrors. Nothing is
+        # silenced: if the libraries are genuinely unavailable the step still fails.
+        run: |
+          packages=(libx11-dev libxrandr-dev)
+          if ! sudo apt-get install -y --no-install-recommends "${packages[@]}"; then
+            sudo find /etc/apt/sources.list.d -name '*microsoft*' -delete
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends "${packages[@]}"
+          fi
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
