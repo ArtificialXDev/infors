@@ -76,13 +76,15 @@ fn fish() -> String {
     }
 
     out.push_str(&format!(
-        "complete -c infors -n \"__fish_use_subcommand\" -a config -d \"{CONFIG_SUMMARY}\"\n"
+        "complete -c infors -n \"__fish_use_subcommand\" -a config -d \"{}\"\n",
+        fish_description(CONFIG_SUMMARY)
     ));
 
     for action in ACTIONS {
         out.push_str(&format!(
             "complete -c infors -n \"__fish_seen_subcommand_from config\" -a {} -d \"{}\"\n",
-            action.name, action.summary
+            action.name,
+            fish_description(action.summary)
         ));
     }
 
@@ -104,7 +106,7 @@ fn fish() -> String {
                 "complete -c infors -n \"__fish_seen_subcommand_from {}\" -l {}{short} -d \"{}\"\n",
                 action.name,
                 &option.long[2..],
-                option.summary
+                fish_description(option.summary)
             ));
         }
     }
@@ -148,6 +150,15 @@ fn ps(value: &str) -> String {
 /// Nushell and elvish single-quoted literal, where a doubled quote is literal.
 fn quoted(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
+}
+
+/// Fish expands `$` and `\\` inside double quotes when the script is sourced,
+/// so a description has to escape both to stay literal.
+fn fish_description(value: &str) -> String {
+    value
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('$', "\\$")
 }
 
 /// Collapses a description onto one line, so it cannot break a comment.
@@ -587,6 +598,70 @@ mod tests {
     fn pwsh_is_accepted_as_an_alias_for_powershell() {
         assert_eq!(render("pwsh"), render("powershell"));
         assert_eq!(render("PowerShell"), render("powershell"));
+    }
+
+    #[test]
+    fn fish_descriptions_escape_dollar_signs() {
+        let script = render("fish");
+        for line in script.lines().filter(|line| line.contains(" -d \"")) {
+            let description = line.split_once(" -d \"").expect("marker present").1;
+            let mut escaped = false;
+            for ch in description.chars() {
+                if ch == '$' {
+                    assert!(
+                        escaped,
+                        "fish would expand this description at source time: {line}"
+                    );
+                }
+                escaped = ch == '\\' && !escaped;
+                if ch != '\\' {
+                    escaped = false;
+                }
+            }
+        }
+        assert!(
+            script.contains("\\$VISUAL"),
+            "the editor placeholder must be escaped"
+        );
+    }
+
+    #[test]
+    fn fish_keeps_the_editor_placeholders_literal() {
+        let probe = std::process::Command::new("fish")
+            .arg("-c")
+            .arg("exit 0")
+            .status();
+        match probe {
+            Ok(status) if status.success() => {}
+            _ => {
+                eprintln!("skipping: fish is not installed");
+                return;
+            }
+        }
+
+        let dir = std::env::temp_dir().join(format!("infors-fish-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let script = dir.join("infors.fish");
+        std::fs::write(&script, render("fish")).expect("write completion script");
+
+        let output = std::process::Command::new("fish")
+            .arg("-c")
+            .arg(format!("source '{}'; complete -c infors", script.display()))
+            .env("VISUAL", "/nonexistent/visual-marker")
+            .env("EDITOR", "/nonexistent/editor-marker")
+            .output()
+            .expect("run fish");
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let listing = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            listing.contains("Open the config in $VISUAL/$EDITOR"),
+            "the description is not literal: {listing}"
+        );
+        assert!(
+            !listing.contains("/nonexistent/"),
+            "fish expanded the editor variables: {listing}"
+        );
     }
 
     #[test]
