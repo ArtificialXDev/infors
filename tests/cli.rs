@@ -79,6 +79,13 @@ impl Sandbox {
         path
     }
 
+    /// Writes a user theme where `dirs::config_dir` looks on every platform:
+    /// `$XDG_CONFIG_HOME` on Unix, `%APPDATA%` on Windows.
+    fn write_theme(&self, name: &str, contents: &str) {
+        self.write(&format!("config/infors/themes/{name}"), contents);
+        self.write(&format!("appdata/infors/themes/{name}"), contents);
+    }
+
     fn run(&self, args: &[&str]) -> Output {
         let mut command = Command::new(BIN);
         command
@@ -283,8 +290,8 @@ fn theme_flag_colors_the_output() {
 #[test]
 fn user_theme_file_drives_the_output() {
     let sandbox = Sandbox::new("theme-user-file");
-    sandbox.write(
-        "config/infors/themes/custom.jsonc",
+    sandbox.write_theme(
+        "custom.jsonc",
         r#"{
             "name": "custom",
             "description": "integration-test palette",
@@ -339,10 +346,7 @@ fn user_theme_file_drives_the_output() {
 #[test]
 fn broken_user_theme_warns_and_falls_back_to_default() {
     let sandbox = Sandbox::new("theme-user-broken");
-    sandbox.write(
-        "config/infors/themes/oops.jsonc",
-        r#"{ palette: { title: 42 } }"#,
-    );
+    sandbox.write_theme("oops.jsonc", r#"{ palette: { title: 42 } }"#);
 
     let output = sandbox.run(&[
         "--no-config",

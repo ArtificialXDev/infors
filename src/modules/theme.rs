@@ -1196,8 +1196,15 @@ mod tests {
         )
     }
 
+    fn root(dir: &crate::test_utils::TempDir) -> std::path::PathBuf {
+        dir.write("root-marker.txt", "")
+            .parent()
+            .expect("temp dir root")
+            .to_path_buf()
+    }
+
     fn load(dir: &crate::test_utils::TempDir) -> UserThemes {
-        load_user_themes_from(dir.path())
+        load_user_themes_from(&root(dir))
     }
 
     fn rendered(theme: &Theme) -> String {
@@ -1369,7 +1376,8 @@ mod tests {
     #[test]
     fn garbage_and_non_utf8_files_are_skipped() {
         let dir = crate::test_utils::TempDir::new("theme-garbage");
-        std::fs::write(dir.path().join("binary.jsonc"), [0xff, 0xfe, 0x00]).expect("write bytes");
+        let binary = dir.write("binary.jsonc", "");
+        std::fs::write(binary, [0xff, 0xfe, 0x00]).expect("write bytes");
         dir.write("garbage.jsonc", "{ palette: ");
         dir.write("array.jsonc", "[]");
 
@@ -1408,7 +1416,9 @@ mod tests {
         assert!(users.themes().is_empty());
         assert!(users.warnings().is_empty(), "{:?}", users.warnings());
 
-        let missing = load_user_themes_from(&dir.path().join("nested").join("themes"));
+        let anchor = dir.write("nested/keep.txt", "");
+        let nested = anchor.parent().expect("nested dir").join("themes");
+        let missing = load_user_themes_from(&nested);
         assert!(missing.themes().is_empty());
         assert!(missing.warnings().is_empty(), "{:?}", missing.warnings());
     }
