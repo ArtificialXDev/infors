@@ -11,6 +11,7 @@
     - [From crates.io (Recommended)](#from-cratesio-recommended)
     - [Build from Source](#build-from-source)
     - [Binary Releases](#binary-releases)
+    - [Other Ways to Install](#other-ways-to-install)
     - [Shell Completions](#shell-completions)
   - [Configuration](#configuration)
     - [Configuration Overview](#configuration-overview)
@@ -161,6 +162,10 @@ If prebuilt archives are provided on the releases page:
 1. Download the archive for your architecture.
 2. Extract the binary into a directory that is in your `PATH`.
 3. Optionally rename the binary to `infors` for consistency.
+
+### Other Ways to Install
+
+infors also ships a Nix flake (`nix run github:Unanimous-Inc/infors`), a Dockerfile, and a recipe for a fully static `x86_64-unknown-linux-musl` build. The commands live in one place — [Other ways to install](README.md#other-ways-to-install) in the README — and this manual does not duplicate them.
 
 ### Shell Completions
 
