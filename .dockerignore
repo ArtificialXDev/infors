@@ -1,0 +1,13 @@
+target/
+.git/
+.github/
+.opencode/
+.idea/
+.vscode/
+tests/fixtures/
+assets/
+*.deb
+*.rpm
+*.tar.gz
+*.zip
+lcov.info

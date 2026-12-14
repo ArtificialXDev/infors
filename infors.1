@@ -417,6 +417,17 @@ then \f[CR]source\f[R] that file from \f[CR]config.nu\f[R]
 .IP \[bu] 2
 \f[CR]elvish\f[R]:
 \f[CR]infors \-\-completions elvish >> ~/.config/elvish/rc.elv\f[R]
+.SS INSTALLATION
+Besides the release packages and \f[CR]cargo install\f[R], the
+repository carries a Nix flake, a Dockerfile and the recipe for a fully
+static \f[CR]x86_64\-unknown\-linux\-musl\f[R] binary.
+The commands are maintained in one place, the README\[cq]s
+\[lq]Other ways to install\[rq] section:
+https://github.com/Unanimous-Inc/infors#other-ways-to-install.
+.PP
+Note that the Linux build links \f[CR]libX11\f[R] and
+\f[CR]libXrandr\f[R]; both must be present to link, and at runtime for
+the resolution module.
 .SS EXAMPLES
 .IP \[bu] 2
 \f[CR]infors\f[R]

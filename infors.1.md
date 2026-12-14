@@ -156,6 +156,11 @@ Precedence, highest first: `--no-theme`, `--theme <NAME>`, the config `theme` ke
 - `nushell`: `infors --completions nushell | save -f ~/.config/nushell/completions/infors.nu`, then `source` that file from `config.nu`
 - `elvish`: `infors --completions elvish >> ~/.config/elvish/rc.elv`
 
+## INSTALLATION
+Besides the release packages and `cargo install`, the repository carries a Nix flake, a Dockerfile and the recipe for a fully static `x86_64-unknown-linux-musl` binary. The commands are maintained in one place, the README's "Other ways to install" section: <https://github.com/Unanimous-Inc/infors#other-ways-to-install>.
+
+Note that the Linux build links `libX11` and `libXrandr`; both must be present to link, and at runtime for the resolution module.
+
 ## EXAMPLES
 - `infors`  
   Display system information using the current configuration.
