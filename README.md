@@ -1,14 +1,77 @@
 # 🧠 infors
 
-
-
-
-##### A fast, minimal, and customizable system information tool built in Rust — your alternative to Neofetch, for real power users.
+**System information for your terminal — a fastfetch / neofetch alternative written in Rust.**
 
 [![CI](https://github.com/Unanimous-Inc/infors/actions/workflows/ci.yml/badge.svg)](https://github.com/Unanimous-Inc/infors/actions/workflows/ci.yml)
 [![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml)
+[![crates.io](https://img.shields.io/crates/v/infors?label=crates.io)](https://crates.io/crates/infors)
 
+<table>
+  <tr>
+    <td align="center" valign="bottom" width="260">
+      <a href="assets/Aura.png"><img src="assets/Aura.png" width="240" alt="infors on EndeavourOS under a purple terminal palette"></a><br>
+      <sub><b>Aura</b> palette · EndeavourOS</sub>
+    </td>
+    <td align="center" valign="bottom" width="260">
+      <a href="assets/TokyoNight.png"><img src="assets/TokyoNight.png" width="240" alt="infors on EndeavourOS under the Tokyo Night palette"></a><br>
+      <sub><b>Tokyo Night</b> palette · EndeavourOS</sub>
+    </td>
+    <td align="center" valign="bottom" width="260">
+      <a href="assets/windows.jpg"><img src="assets/windows.jpg" width="240" alt="infors on Windows 11 with a custom ASCII logo"></a><br>
+      <sub><b>Windows 11</b> · custom logo</sub>
+    </td>
+  </tr>
+</table>
 
+infors prints the machine it is running on — distro and kernel, CPU and GPUs, memory, disks, shell,
+desktop, battery — next to an ASCII logo, in one screen of terminal output. It covers the ground
+`fastfetch` and `neofetch` cover, as a single Rust binary rather than a shell script calling a dozen
+system tools.
+
+- **Nine bundled colour themes, plus your own.** `--theme nord` picks one, `--list-themes` previews
+  them all, and any `*.jsonc` file in `~/.config/infors/themes` becomes a theme — labels, values,
+  separators and the logo recolour together.
+- **50 distributions** detected from `/etc/os-release` (with `lsb-release`, OpenWrt and Termux
+  fallbacks), each with its own logo, including the Ubuntu flavours, Mint, Pop!_OS, Kali, the RHEL
+  family, openSUSE, Alpine, NixOS, Gentoo, Void and SteamOS.
+- **Linux, Windows, macOS and FreeBSD backends** built on each platform's own APIs — registry and
+  DXGI on Windows, `sw_vers`/`pmset` on macOS, `pciconf`/`sysctl` on FreeBSD. FreeBSD is
+  cross-compiled and linted in CI, but no runner executes it.
+- **One 1.3 MB binary** on x86_64 Linux, with no daemon and no service to run; the JSONC config is
+  generated on first run and validated with `infors config check`.
+- **Six shell completions** — bash, zsh, fish, PowerShell, Nushell and Elvish — generated from the
+  same option table that renders `--help`.
+- **Scriptable**: `--json` output with a published JSON Schema, `--timing` per-module timings, and
+  piped logo input such as `fortune | cowsay | infors`.
+
+## 📦 Install
+
+```bash
+cargo install infors          # Rust 1.88 (MSRV) or newer
+```
+
+Every release also publishes prebuilt binaries on the
+[Releases page](https://github.com/Unanimous-Inc/infors/releases):
+
+| Platform | File to download |
+| --- | --- |
+| Debian / Ubuntu | `infors-2.1.0-debian-x86_64.deb`, `infors-2.1.0-debian-aarch64.deb` |
+| Fedora / RHEL / CentOS | `infors-2.1.0-rhel-x86_64.rpm` |
+| Other Linux | `infors-2.1.0-linux-x86_64.tar.gz`, `infors-2.1.0-linux-aarch64.tar.gz` |
+| Windows | `infors-2.1.0-windows-x86_64.zip` (a bare `.exe` is attached too) |
+
+Building from source needs Rust 1.88, the crate's MSRV:
+
+```bash
+git clone https://github.com/Unanimous-Inc/infors.git
+cd infors
+cargo build --release        # binary at target/release/infors
+```
+
+Homebrew, winget and the AUR are **not published yet** — there is no `brew install infors`,
+`winget install infors` or `yay -S infors` to point at today. Per-platform packaging details, the
+Nix flake, the Docker image and the fully static musl build are under
+[Installation](#-installation).
 
 ## 💬 Feedback & Issues
 
@@ -18,16 +81,18 @@ Head over to the [issues](https://github.com/Unanimous-Inc/infors/issues)!
 ## 📚 Table of Contents
 
 - [🧠 infors](#-infors)
-        - [A fast, minimal, and customizable system information tool built in Rust — your alternative to Neofetch, for real power users.](#a-fast-minimal-and-customizable-system-information-tool-built-in-rust--your-alternative-to-neofetch-for-real-power-users)
+  - [📦 Install](#-install)
   - [💬 Feedback \& Issues](#-feedback--issues)
   - [📚 Table of Contents](#-table-of-contents)
-  - [📸 Screenshots](#-screenshots)
   - [🚀 Features](#-features)
   - [🖥️ Supported platforms](#️-supported-platforms)
   - [🎨 Themes](#-themes)
+    - [Theme screenshots](#theme-screenshots)
+    - [Your own themes](#your-own-themes)
   - [▨ Packaging Status](#-packaging-status)
   - [📦 Installation](#-installation)
-    - [Install on Arch Linux (via AUR)](#install-on-arch-linux-via-aur)
+    - [Arch Linux: no AUR package yet](#arch-linux-no-aur-package-yet)
+    - [Homebrew and winget: not published yet](#homebrew-and-winget-not-published-yet)
     - [Install on Debian / Ubuntu (via .deb)](#install-on-debian--ubuntu-via-deb)
     - [Install on Fedora / RHEL (via .rpm)](#install-on-fedora--rhel-via-rpm)
     - [Install on other Linux distros (via tarball)](#install-on-other-linux-distros-via-tarball)
@@ -51,15 +116,6 @@ Head over to the [issues](https://github.com/Unanimous-Inc/infors/issues)!
   - [☕ Support infors](#-support-infors)
   - [📄 License](#-license)
   - [💡 Inspiration](#-inspiration)
-
-
-## 📸 Screenshots
-
-<img src="./assets/TokyoNight.png" width="32%" /><img src="./assets/SandStorm.png" width="32%" /><img src="./assets/Aura.png" width="32%" />
-
-<img src="./assets/debian.jpg" width="50%" /><img src="./assets/windows.jpg" width="50%" />
-<!-- <img src="./assets/ubuntu.jpg" width="50%" /><img src="./assets/windows10.jpg" width="50%" /> -->
-<img src="./assets/cowsay.jpg" width="50%" /><img src="./assets/custom.jpg" width="50%" />
 
 
 ## 🚀 Features
@@ -136,6 +192,43 @@ exactly as they did before, and `--json` output is unaffected.
 Custom layouts can use the theme roles directly: `${title}`, `${label}`, `${value}`, `${accent}`,
 `${key}`, `${separator}`, `${error}`, and `${warn}`.
 
+### Theme screenshots
+
+No screenshot in this repository shows a bundled theme yet, so there is no theme-by-theme gallery
+here to point at:
+
+| Bundled theme | Screenshot that shows it |
+| --- | --- |
+| `default`, `catppuccin-mocha`, `catppuccin-latte`, `gruvbox-dark`, `nord`, `tokyo-night`, `dracula`, `solarized-dark`, `monochrome` | None yet |
+
+The captures in `assets/` were taken before 2.1.0 added themes. `Aura.png`, `TokyoNight.png` and
+`SandStorm.png` are the same EndeavourOS output under three terminal colour profiles — the file name
+is the profile, not a bundled theme, so `TokyoNight.png` is not `--theme tokyo-night`. Run
+`infors --list-themes` to print every bundled and user theme with a live swatch in your own terminal.
+
+What the existing captures do show, all full size behind the thumbnails:
+
+<table>
+  <tr>
+    <td align="center" valign="bottom" width="200">
+      <a href="assets/SandStorm.png"><img src="assets/SandStorm.png" width="176" alt="infors on EndeavourOS under a sand-coloured terminal palette"></a><br>
+      <sub><b>SandStorm</b> palette</sub>
+    </td>
+    <td align="center" valign="bottom" width="200">
+      <a href="assets/custom.jpg"><img src="assets/custom.jpg" width="176" alt="infors with a custom ASCII logo and custom row layout on Arch in WSL 2"></a><br>
+      <sub><b>Custom logo</b> · Arch on WSL 2</sub>
+    </td>
+    <td align="center" valign="bottom" width="200">
+      <a href="assets/cowsay.jpg"><img src="assets/cowsay.jpg" width="176" alt="infors rendering a cowsay ASCII logo piped in from fortune"></a><br>
+      <sub><b>Piped logo</b> · <code>fortune | cowsay | infors</code></sub>
+    </td>
+    <td align="center" valign="bottom" width="200">
+      <a href="assets/windows.jpg"><img src="assets/windows.jpg" width="176" alt="infors on Windows 11 with a custom ASCII logo"></a><br>
+      <sub><b>Windows 11</b> · custom logo</sub>
+    </td>
+  </tr>
+</table>
+
 ### Your own themes
 
 Drop a `.jsonc` file into the themes directory and it becomes a theme you can pass to `--theme` or
@@ -194,27 +287,23 @@ colors stay readable. `assets/example-theme.jsonc` is a fully commented starting
 | Other Linux | `.tar.gz` (x86_64, aarch64) | [Releases](https://github.com/Unanimous-Inc/infors/releases) |
 | Windows | `.zip` / `.exe` (x86_64) | [Releases](https://github.com/Unanimous-Inc/infors/releases) |
 | Any (Rust) | crates.io `infors` | [crates.io](https://crates.io/crates/infors) |
-| Arch Linux | AUR | ⚠️ not published at the time of writing |
+| Arch Linux | AUR | ⚠️ not published yet |
+| macOS | Homebrew | ⚠️ not published yet |
+| Windows | winget | ⚠️ not published yet |
 
 ## 📦 Installation
 
 
-### Install on Arch Linux (via AUR)
+### Arch Linux: no AUR package yet
 
-> ⚠️ No AUR package is published at the time of writing — use a prebuilt package below or build from source in the meantime.
+There is no AUR package today, so `yay -S infors` and `makepkg` against an `infors` PKGBUILD will
+fail. Until one is published, use the prebuilt tarball below, `cargo install infors`, or build from
+source. Arch is a first-class target in the platform table; only the packaging is missing.
 
-If you're on Arch Linux or an Arch-based distribution (like Manjaro), you can install infors from the AUR using an AUR helper like [`yay`](https://github.com/Jguer/yay):
+### Homebrew and winget: not published yet
 
-```bash
-yay -S infors
-```
-or
-
-```bash
-git clone https://aur.archlinux.org/infors.git
-cd infors
-makepkg -si
-```
+There is no Homebrew formula and no winget manifest either. macOS users build from source
+(`cargo install infors`), and Windows users take the `.zip` below.
 
 
 
@@ -247,7 +336,13 @@ tar -xzf infors-<version>-linux-x86_64.tar.gz
 
 ### Install on Windows (via .zip)
 
-If you're on Windows, download the latest `.zip` from the [GitHub Releases](https://github.com/Unanimous-Inc/infors/releases):
+If you're on Windows, download the latest `.zip` (or the bare `.exe`) from the
+[GitHub Releases](https://github.com/Unanimous-Inc/infors/releases), unpack it, and run `infors.exe`
+from a terminal that can find it on `PATH`:
+
+```powershell
+Expand-Archive infors-<version>-windows-x86_64.zip -DestinationPath $env:USERPROFILE\bin
+```
 
 ### Install from crates.io
 
