@@ -16,7 +16,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::config::settings::CacheSection;
+use crate::config::settings::{CacheSection, DEFAULT_MAX_BYTES};
+
+pub mod cli;
+pub mod manage;
 
 /// Bumped whenever the on-disk format or a cached payload type changes. Entries
 /// written by another schema version are ignored and replaced on the next run.
@@ -28,7 +31,7 @@ pub const SCHEMA_VERSION: u32 = 1;
 /// `packages` up to ~25 ms on hosts that shell out to `rpm`/`xbps`; every other
 /// collector stays well under 10 ms, so caching them would only add I/O.
 /// Everything not listed here is live data.
-const CACHEABLE: &[(&str, u64)] = &[
+pub(crate) const CACHEABLE: &[(&str, u64)] = &[
     ("packages", 86_400),
     ("theme", 3_600),
     ("wm", 3_600),
@@ -61,6 +64,8 @@ pub struct CacheConfig {
     pub refresh: bool,
     pub dir: Option<PathBuf>,
     pub ttl_seconds: HashMap<String, u64>,
+    /// Upper bound for the bytes held by the cache directory.
+    pub max_bytes: u64,
 }
 
 impl Default for CacheConfig {
@@ -70,6 +75,7 @@ impl Default for CacheConfig {
             refresh: false,
             dir: None,
             ttl_seconds: default_ttl_map(),
+            max_bytes: DEFAULT_MAX_BYTES,
         }
     }
 }
@@ -108,7 +114,16 @@ impl CacheConfig {
             refresh,
             dir,
             ttl_seconds,
+            max_bytes: section.max_bytes,
         }
+    }
+
+    /// The directory this configuration resolves to, without creating it.
+    ///
+    /// Management commands (`infors cache stats|clear|prune`) inspect a
+    /// directory that may not exist yet, and must never create one.
+    pub fn resolve_dir(&self) -> Option<PathBuf> {
+        self.dir.clone().or_else(default_cache_dir)
     }
 }
 
@@ -231,7 +246,7 @@ impl Cache {
     }
 
     /// Writes an entry, returning `false` when nothing was persisted (a
-    /// `null` payload or any I/O failure).
+    /// `null` payload, an entry larger than the size cap, or any I/O failure).
     fn store<T: Serialize>(
         &self,
         collector: &str,
@@ -257,6 +272,11 @@ impl Cache {
         let Ok(bytes) = serde_json::to_vec(&entry) else {
             return false;
         };
+        // A single entry the cap cannot hold is never written, so the cache
+        // cannot thrash by evicting everything to make room for it.
+        if bytes.len() as u64 > self.config.max_bytes {
+            return false;
+        }
 
         let Some(dir) = self.dir() else {
             return false;
@@ -273,11 +293,73 @@ impl Cache {
         if fs::write(&temp, &bytes).is_err() {
             return false;
         }
+        if !self.make_room(dir, collector, bytes.len() as u64) {
+            let _ = fs::remove_file(&temp);
+            return false;
+        }
         if fs::rename(&temp, dir.join(format!("{collector}.json"))).is_err() {
             let _ = fs::remove_file(&temp);
             return false;
         }
         true
+    }
+
+    /// Makes room for an entry of `incoming` bytes under the size cap, returning
+    /// `false` when it still does not fit afterwards.
+    ///
+    /// Reclaimable entries (expired, corrupt, older schema, or for a collector
+    /// that is no longer cached) go first, oldest first; only then are the
+    /// oldest live entries evicted, and each eviction is counted for `cache
+    /// stats`. Files vanish at any moment when several `infors` processes run,
+    /// so a missing file frees its bytes and is not an error.
+    fn make_room(&self, dir: &Path, keep: &str, incoming: u64) -> bool {
+        let cap = self.config.max_bytes;
+        let mut total = 0u64;
+        let mut candidates: Vec<manage::EntryInfo> = Vec::new();
+        for entry in manage::scan(dir, &self.config.ttl_seconds, unix_now()).entries {
+            // The entry being written replaces its own file.
+            if entry.collector == keep {
+                continue;
+            }
+            total = total.saturating_add(entry.bytes);
+            candidates.push(entry);
+        }
+
+        if total.saturating_add(incoming) <= cap {
+            return true;
+        }
+
+        candidates.sort_by_key(|entry| {
+            (
+                entry.state == manage::EntryState::Live,
+                entry.created_unix.unwrap_or(0),
+            )
+        });
+
+        let mut evicted = 0u64;
+        for entry in &candidates {
+            if total.saturating_add(incoming) <= cap {
+                break;
+            }
+            match fs::remove_file(&entry.path) {
+                Ok(()) => {
+                    total = total.saturating_sub(entry.bytes);
+                    if entry.state == manage::EntryState::Live {
+                        evicted += 1;
+                    }
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                    total = total.saturating_sub(entry.bytes);
+                }
+                Err(_) => {}
+            }
+        }
+
+        if evicted > 0 {
+            manage::bump_evictions(dir, evicted);
+        }
+
+        total.saturating_add(incoming) <= cap
     }
 
     /// Best-effort removal of a collector's entry. Used when an explicit
@@ -291,7 +373,7 @@ impl Cache {
     fn dir(&self) -> Option<&Path> {
         self.dir
             .get_or_init(|| {
-                let dir = self.config.dir.clone().or_else(default_cache_dir)?;
+                let dir = self.config.resolve_dir()?;
                 fs::create_dir_all(&dir).ok()?;
                 Some(dir)
             })
@@ -314,7 +396,7 @@ fn default_cache_dir() -> Option<PathBuf> {
     }
 }
 
-fn unix_now() -> u64 {
+pub fn unix_now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|elapsed| elapsed.as_secs())
@@ -351,6 +433,17 @@ mod tests {
             refresh: false,
             dir: Some(dir.to_path_buf()),
             ttl_seconds: default_ttl_map(),
+            max_bytes: DEFAULT_MAX_BYTES,
+        })
+    }
+
+    fn cache_with_cap(dir: &Path, cap: u64) -> Cache {
+        Cache::new(CacheConfig {
+            enabled: true,
+            refresh: false,
+            dir: Some(dir.to_path_buf()),
+            ttl_seconds: default_ttl_map(),
+            max_bytes: cap,
         })
     }
 
@@ -562,6 +655,7 @@ mod tests {
             refresh: true,
             dir: Some(dir.clone()),
             ttl_seconds: default_ttl_map(),
+            max_bytes: DEFAULT_MAX_BYTES,
         });
         let (value, cached): (Option<String>, bool) =
             refreshing.resolve("packages", "tiny", || Some("fresh".to_string()));
@@ -585,6 +679,7 @@ mod tests {
             refresh: false,
             dir: Some(dir.clone()),
             ttl_seconds: HashMap::from([("packages".to_string(), 0)]),
+            max_bytes: DEFAULT_MAX_BYTES,
         });
         let (value, cached): (Option<String>, bool) =
             cache.resolve("packages", "tiny", || Some("live".to_string()));
@@ -651,6 +746,7 @@ mod tests {
             refresh: false,
             dir: Some(blocker.join("cache")),
             ttl_seconds: default_ttl_map(),
+            max_bytes: DEFAULT_MAX_BYTES,
         });
         let (value, cached): (Option<String>, bool) =
             cache.resolve("packages", "tiny", || Some("live".to_string()));
@@ -672,6 +768,7 @@ mod tests {
             refresh: true,
             dir: Some(dir.clone()),
             ttl_seconds: default_ttl_map(),
+            max_bytes: DEFAULT_MAX_BYTES,
         });
         let (value, cached): (Option<String>, bool) = refreshing.resolve("wm", "", || None);
         assert!(!cached);
@@ -726,6 +823,7 @@ mod tests {
             enabled: true,
             ttl_seconds: HashMap::from([("packages".to_string(), 42)]),
             dir: Some("/from/config".to_string()),
+            ..CacheSection::default()
         };
         let config = CacheConfig::from_config(&section, false, false, Some("/from/cli"));
 
@@ -740,6 +838,7 @@ mod tests {
             enabled: true,
             ttl_seconds: HashMap::new(),
             dir: None,
+            ..CacheSection::default()
         };
         assert!(!CacheConfig::from_config(&section, true, false, None).enabled);
     }
@@ -750,10 +849,193 @@ mod tests {
             enabled: true,
             ttl_seconds: HashMap::new(),
             dir: Some("   ".to_string()),
+            ..CacheSection::default()
         };
         assert_eq!(
             CacheConfig::from_config(&section, false, false, Some("")).dir,
             None
         );
+    }
+
+    #[test]
+    fn the_size_cap_is_read_from_the_config_section() {
+        assert_eq!(DEFAULT_MAX_BYTES, 1_048_576);
+        assert_eq!(CacheSection::default().max_bytes, DEFAULT_MAX_BYTES);
+        assert_eq!(CacheConfig::default().max_bytes, DEFAULT_MAX_BYTES);
+
+        let section = CacheSection {
+            max_bytes: 4_096,
+            ..CacheSection::default()
+        };
+        assert_eq!(
+            CacheConfig::from_config(&section, false, false, None).max_bytes,
+            4_096
+        );
+    }
+
+    #[test]
+    fn resolve_dir_does_not_create_the_directory() {
+        let dir = unique_dir("resolve");
+        let config = cache_in(&dir).config;
+        assert_eq!(
+            config.resolve_dir(),
+            Some(dir.clone()),
+            "the configured directory is reported as-is"
+        );
+        assert!(!dir.exists(), "management must not create the directory");
+    }
+
+    /// The on-disk size of one entry, so cap assertions do not hardcode JSON.
+    fn entry_size(dir: &Path, collector: &str, variant: &str, payload: &str, created: u64) -> u64 {
+        let cache = cache_with_cap(dir, 1 << 20);
+        cache.store(collector, variant, &Some(payload.to_string()), created);
+        fs::metadata(dir.join(format!("{collector}.json")))
+            .expect("entry written")
+            .len()
+    }
+
+    #[test]
+    fn the_size_cap_evicts_the_oldest_entry_first() {
+        let now = unix_now();
+        let payload = "p".repeat(60);
+        let measured = unique_dir("cap_measure");
+        let theme_size = entry_size(&measured, "theme", "", &payload, now - 200);
+        let wm_size = entry_size(&measured, "wm", "", &payload, now - 100);
+        fs::remove_dir_all(&measured).unwrap();
+
+        let dir = unique_dir("cap_evict");
+        let cache = cache_with_cap(&dir, theme_size + wm_size);
+        cache.store("packages", "tiny", &Some(payload.clone()), now - 300);
+        cache.store("theme", "", &Some(payload.clone()), now - 200);
+        assert!(cache.store("wm", "", &Some(payload.clone()), now - 100));
+
+        assert!(
+            !dir.join("packages.json").exists(),
+            "the oldest entry is evicted first"
+        );
+        assert!(dir.join("theme.json").exists());
+        assert!(dir.join("wm.json").exists());
+        assert_eq!(manage::read_evictions(&dir), 1);
+
+        // What survived is still served.
+        let (value, cached): (Option<String>, bool) = cache.resolve("theme", "", || None);
+        assert!(cached);
+        assert_eq!(value, Some(payload.clone()));
+
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_size_cap_reclaims_expired_entries_before_evicting_live_ones() {
+        let now = unix_now();
+        let payload = "p".repeat(60);
+        let measured = unique_dir("cap_measure_expired");
+        let packages_size = entry_size(&measured, "packages", "tiny", &payload, now - 10);
+        let wm_size = entry_size(&measured, "wm", "", &payload, now - 5);
+        fs::remove_dir_all(&measured).unwrap();
+
+        let dir = unique_dir("cap_reclaim");
+        let cache = cache_with_cap(&dir, packages_size + wm_size);
+        // `theme` lives for an hour, so this entry is long expired.
+        cache.store("theme", "", &Some(payload.clone()), now - 100_000);
+        cache.store("packages", "tiny", &Some(payload.clone()), now - 10);
+        assert!(cache.store("wm", "", &Some(payload.clone()), now - 5));
+
+        assert!(
+            !dir.join("theme.json").exists(),
+            "an expired entry is reclaimed before a live one is evicted"
+        );
+        assert!(dir.join("packages.json").exists());
+        assert!(dir.join("wm.json").exists());
+        assert_eq!(manage::read_evictions(&dir), 0);
+
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_entry_larger_than_the_cap_is_never_written() {
+        let dir = unique_dir("cap_single");
+        let cache = cache_with_cap(&dir, 64);
+        let calls = Cell::new(0);
+        let value = "v".repeat(200);
+
+        let (first, cached): (Option<String>, bool) = cache.resolve("packages", "tiny", || {
+            calls.set(calls.get() + 1);
+            Some(value.clone())
+        });
+        assert!(!cached);
+        assert_eq!(first, Some(value.clone()));
+        assert!(
+            !packages_json(&dir).exists(),
+            "an entry the cap cannot hold must not be written"
+        );
+
+        let (_, cached): (Option<String>, bool) =
+            cache.resolve("packages", "tiny", || Some(value.clone()));
+        assert!(!cached, "the next run collects live again");
+        assert_eq!(calls.get(), 1);
+
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_zero_size_cap_stops_the_cache_from_writing() {
+        let dir = unique_dir("cap_zero");
+        let cache = cache_with_cap(&dir, 0);
+        let (value, cached): (Option<String>, bool) =
+            cache.resolve("packages", "tiny", || Some("live".to_string()));
+        assert!(!cached);
+        assert_eq!(value, Some("live".to_string()));
+        assert!(
+            !packages_json(&dir).exists(),
+            "a zero cap must never write an entry"
+        );
+    }
+
+    /// A file for a collector that is never cached is dead weight: the cap may
+    /// reclaim it, but the value must still be collected live.
+    #[test]
+    fn a_capped_write_reclaims_foreign_files_without_serving_them() {
+        let now = unix_now();
+        let payload = "p".repeat(40);
+        let measured = unique_dir("cap_measure_foreign");
+        let packages_size = entry_size(&measured, "packages", "tiny", &payload, now);
+        fs::remove_dir_all(&measured).unwrap();
+
+        let dir = unique_dir("cap_foreign");
+        fs::create_dir_all(&dir).unwrap();
+        let foreign = r#"{"schema":1,"collector":"disk","variant":"","created_unix":9999999999,"payload":"1%"}"#;
+        fs::write(dir.join("disk.json"), foreign).unwrap();
+        let foreign_size = fs::metadata(dir.join("disk.json")).unwrap().len();
+
+        let cache = cache_with_cap(&dir, packages_size.max(foreign_size) + 1);
+        cache.store("packages", "tiny", &Some(payload.clone()), now);
+
+        assert!(
+            !dir.join("disk.json").exists(),
+            "a never-cached collector's file is reclaimable"
+        );
+        assert!(dir.join("packages.json").exists());
+
+        let (value, cached): (Option<String>, bool) =
+            cache.resolve("disk", "", || Some("42%".to_string()));
+        assert!(!cached);
+        assert_eq!(value, Some("42%".to_string()));
+
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The shipped invariant: no dynamic value is ever served from disk. This
+    /// set is a tripwire — adding a collector here is a deliberate decision.
+    #[test]
+    fn only_static_collectors_are_ever_cacheable() {
+        let mut names: Vec<&str> = CACHEABLE.iter().map(|(name, _)| *name).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["packages", "theme", "wm", "wsl"]);
+
+        for (name, ttl) in CACHEABLE {
+            assert!(*ttl > 0, "{name} must have a real TTL");
+            assert_eq!(default_ttl_seconds(name), Some(*ttl));
+        }
     }
 }

@@ -141,6 +141,29 @@ pub fn handle_args<I: Iterator<Item = String>>(mut args: I) -> Result<CliOverrid
                     }
                 };
             }
+            "cache" => {
+                let rest: Vec<String> = args.collect();
+                let (sub_args, flag_args) = split_cache_args(&rest);
+
+                let extra = handle_args(flag_args.into_iter())?;
+                merge_overrides(&mut overrides, extra);
+
+                return match crate::cache::cli::parse(&sub_args) {
+                    Ok(Some(command)) => {
+                        let code = crate::cache::cli::run(&command, &overrides);
+                        Err(code)
+                    }
+                    Ok(None) => {
+                        print!("{}", crate::cache::cli::help());
+                        Err(0)
+                    }
+                    Err(message) => {
+                        println!("❌ {message}");
+                        println!("⚠️ use `infors cache --help` for more info");
+                        Err(1)
+                    }
+                };
+            }
             "--no-config" => {
                 overrides.use_defaults = true;
                 overrides.config_path = None;
@@ -333,6 +356,7 @@ const VALUE_FLAGS: &[&str] = &[
     "--distro-display",
     "--color-blocks",
     "--cpu-temp-unit",
+    "--cache-dir",
 ];
 
 /// Splits the arguments after `config` into the subcommand and global flags.
@@ -350,6 +374,40 @@ fn split_config_args(rest: &[String]) -> (Vec<String>, Vec<String>) {
             "--shell" | "--force" | "-f" | "--help" | "-h" | "help" => {
                 sub_args.push(arg.clone());
             }
+            _ if arg.starts_with('-') => {
+                flag_args.push(arg.clone());
+                if VALUE_FLAGS.contains(&arg.as_str())
+                    && let Some(value) = args.next()
+                {
+                    flag_args.push(value.clone());
+                }
+            }
+            _ => sub_args.push(arg.clone()),
+        }
+    }
+
+    (sub_args, flag_args)
+}
+
+/// Splits the arguments after `cache` into the subcommand and global flags.
+///
+/// `--collector`, `--all` and `--yes` belong to the subcommand; everything else
+/// (`--cache-dir`, `--config`, `--no-config`, …) is parsed exactly like a normal
+/// flag, on either side of the `cache` keyword.
+fn split_cache_args(rest: &[String]) -> (Vec<String>, Vec<String>) {
+    let mut sub_args = Vec::new();
+    let mut flag_args = Vec::new();
+    let mut args = rest.iter();
+
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--collector" => {
+                sub_args.push(arg.clone());
+                if let Some(value) = args.next() {
+                    sub_args.push(value.clone());
+                }
+            }
+            "--all" | "--yes" | "-y" | "--help" | "-h" | "help" => sub_args.push(arg.clone()),
             _ if arg.starts_with('-') => {
                 flag_args.push(arg.clone());
                 if VALUE_FLAGS.contains(&arg.as_str())
@@ -389,6 +447,12 @@ fn merge_overrides(base: &mut CliOverrides, extra: CliOverrides) {
     base.donut |= extra.donut;
     base.no_theme |= extra.no_theme;
     base.json |= extra.json;
+    base.no_cache |= extra.no_cache;
+    base.refresh |= extra.refresh;
+    base.timing |= extra.timing;
+    if extra.cache_dir.is_some() {
+        base.cache_dir = extra.cache_dir;
+    }
     base.no_color |= extra.no_color;
 }
 
@@ -470,6 +534,9 @@ fn completion_words() -> String {
     words.push("config");
     words.extend(crate::config::cli::SUBCOMMANDS);
     words.extend(["--shell", "--force"]);
+    words.push("cache");
+    words.extend(crate::cache::cli::SUBCOMMANDS);
+    words.extend(["--collector", "--all", "--yes"]);
     words.join(" ")
 }
 
@@ -511,6 +578,26 @@ fn completions(shell: &str) -> String {
             }
             out.push_str("complete -c infors -n \"__fish_seen_subcommand_from path\" -l shell -d \"Print an export line\"\n");
             out.push_str("complete -c infors -n \"__fish_seen_subcommand_from init\" -l force -s f -d \"Overwrite existing config\"\n");
+            out.push_str(
+                "complete -c infors -n \"__fish_use_subcommand\" -a cache -d \"Inspect and clear the collector cache\"\n",
+            );
+            for (name, description) in [
+                ("stats", "Per-collector entries, bytes, age, TTL and state"),
+                ("clear", "Delete cached entries"),
+                ("prune", "Reclaim expired and corrupt entries"),
+            ] {
+                out.push_str(&format!(
+                    "complete -c infors -n \"__fish_seen_subcommand_from cache\" -a {name} -d \"{description}\"\n"
+                ));
+            }
+            for name in crate::cache::cli::SUBCOMMANDS {
+                out.push_str(&format!(
+                    "complete -c infors -n \"__fish_seen_subcommand_from {name}\" -l cache-dir -r -d \"Cache directory to act on\"\n"
+                ));
+            }
+            out.push_str("complete -c infors -n \"__fish_seen_subcommand_from clear\" -l collector -r -d \"Collector to delete\"\n");
+            out.push_str("complete -c infors -n \"__fish_seen_subcommand_from clear\" -l all -d \"Delete every cached entry\"\n");
+            out.push_str("complete -c infors -n \"__fish_seen_subcommand_from clear\" -l yes -s y -d \"Delete everything without a target\"\n");
         }
         other => {
             out.push_str(&format!("❌ Unsupported shell: {other}\n"));
@@ -530,6 +617,7 @@ pub fn print_help() {
 USAGE:
   infors [OPTIONS]
   infors config <SUBCOMMAND> [OPTIONS]
+  infors cache <SUBCOMMAND> [OPTIONS]
 
 SUBCOMMANDS:
   config path              Print the active config path (--shell for an export line)
@@ -538,6 +626,9 @@ SUBCOMMANDS:
   config edit              Open the config in $VISUAL / $EDITOR
   config show              Print the effective merged config as JSONC
   config schema            Print the bundled JSON Schema
+  cache stats              What is cached: entries, bytes, age, TTL and state
+  cache prune              Remove expired, corrupt and older-schema entries
+  cache clear              Delete entries (--all, or --collector <name>)
 
 OPTIONS:
   -V, --version            Print version information and exit
@@ -619,6 +710,9 @@ EXAMPLES:
   infors --timing                ⏱️  Show per-module wall time on stderr
   infors --refresh               🔄 Rebuild the on-disk cache
   infors --modules cpu,memory    🧩 Compose a layout on the fly
+  infors cache stats             💽 What is cached, and how big is it?
+  infors cache prune             🧹 Reclaim expired and corrupt entries
+  infors cache clear --all       🗑️  Delete everything in the cache
   infors --completions bash      🐚 Generate shell completions
   infors --list-options          📜 View all available configuration keys
   infors config path             📍 Where does my config live?
@@ -742,6 +836,12 @@ pub fn list_options() {
 
   dir                 = "" | <path>
       Cache directory. Empty uses the platform cache dir.
+
+  max_bytes           = <bytes>
+      Size cap for the whole cache directory (default 1048576). A write that
+      would exceed it reclaims expired entries first, then evicts the oldest.
+      Set it to 0 to keep the cache from writing anything.
+      Inspect with `infors cache stats`, reclaim with `infors cache prune`.
 
 ──────────────────────────────────────────────
 🖼 logo — ASCII Art Overrides
@@ -900,6 +1000,55 @@ mod tests {
     }
 
     #[test]
+    fn split_keeps_cache_subcommand_flags_separate() {
+        let rest: Vec<String> = ["clear", "--collector", "theme", "--cache-dir", "/tmp/c"]
+            .iter()
+            .map(|item| item.to_string())
+            .collect();
+        let (sub_args, flag_args) = split_cache_args(&rest);
+
+        assert_eq!(
+            sub_args,
+            vec![
+                "clear".to_string(),
+                "--collector".to_string(),
+                "theme".to_string()
+            ]
+        );
+        assert_eq!(
+            flag_args,
+            vec!["--cache-dir".to_string(), "/tmp/c".to_string()]
+        );
+    }
+
+    #[test]
+    fn cache_subcommands_dispatch_hermetically() {
+        let dir = crate::test_utils::TempDir::new("cache-dispatch");
+        let marker = dir.write("cache/.keep", "");
+        let path = marker
+            .parent()
+            .expect("cache dir")
+            .to_str()
+            .expect("utf-8 path")
+            .to_string();
+
+        assert_eq!(
+            parse(&[
+                "cache",
+                "stats",
+                "--no-config",
+                "--cache-dir",
+                path.as_str()
+            ])
+            .err(),
+            Some(0)
+        );
+        assert_eq!(parse(&["cache"]).err(), Some(0));
+        assert_eq!(parse(&["cache", "nope"]).err(), Some(1));
+        assert_eq!(parse(&["cache", "clear", "--bogus"]).err(), Some(1));
+    }
+
+    #[test]
     fn completions_mention_the_config_subcommands() {
         let bash = completions("bash");
         for word in ["config", "path", "check", "show", "schema"] {
@@ -909,5 +1058,10 @@ mod tests {
         assert!(fish.contains("__fish_seen_subcommand_from config"));
         assert!(fish.contains("-l shell"));
         assert!(completions("tcsh").contains("Unsupported shell"));
+
+        for word in ["cache", "stats", "clear", "prune", "--collector"] {
+            assert!(bash.contains(word), "bash completion missing {word}");
+        }
+        assert!(fish.contains("__fish_use_subcommand\" -a cache"));
     }
 }

@@ -17,6 +17,7 @@
     - [flags section](#flags-section)
     - [modules array](#modules-array)
     - [Caching](#caching)
+    - [Cache Maintenance](#cache-maintenance)
     - [Reloading Configs](#reloading-configs)
     - [Config Workflow](#config-workflow)
   - [Information Blocks](#information-blocks)
@@ -301,15 +302,40 @@ The `cache` section stores the slowest collectors on disk between runs. It is an
 "cache": {
     "enabled": true,
     "ttl_seconds": { "packages": 86400, "theme": 3600, "wm": 3600, "wsl": 86400 },
-    "dir": ""
+    "dir": "",
+    "max_bytes": 1048576
 }
 ```
 
 - **enabled**: Master switch (default `true`). `--no-cache` disables it for a single run.
 - **ttl_seconds**: Per-collector lifetime in seconds. Only `packages`, `theme`, `wm` and the `wsl` module can be cached; setting a collector to `0` keeps it live.
 - **dir**: Cache directory override. Empty uses `$XDG_CACHE_HOME/infors` (`~/.cache/infors`) on Linux and `%LOCALAPPDATA%\infors\cache` on Windows.
+- **max_bytes**: Size cap for the whole directory, in bytes (default `1048576`, 1 MiB). A write that would exceed it reclaims expired entries first and then evicts the oldest ones; `0` stops the cache from writing anything.
 
-Dynamic values — disk usage, memory, uptime, now playing, battery state and CPU frequency — are never cached. Entries carry a schema tag and the collector name, writes are atomic (temp file plus rename), and a failed write is ignored, so a read-only or full filesystem simply runs without the cache. `--refresh` ignores existing entries and rewrites them. To clear the cache, delete the directory.
+Dynamic values — disk usage, memory, uptime, now playing, battery state and CPU frequency — are never cached. Entries carry a schema tag and the collector name, writes are atomic (temp file plus rename), and a failed write is ignored, so a read-only or full filesystem simply runs without the cache. `--refresh` ignores existing entries and rewrites them.
+
+### Cache Maintenance
+
+`infors cache` answers what is on disk, how big it is, and how to reclaim it. Every entry is an optimization, so deleting one costs nothing but a live collection on the next run, and nothing outside the resolved cache directory is ever touched.
+
+| Command | What it does |
+| ------- | ------------ |
+| `infors cache stats` | Per collector: entries, bytes, oldest/newest age, TTL and state, then a one-line total. |
+| `infors cache prune` | Deletes expired, corrupt, older-schema and no-longer-cached entries, then reports the bytes reclaimed. |
+| `infors cache clear --all` | Deletes every entry. |
+| `infors cache clear --collector <name>` | Deletes one collector's entry; repeatable and comma-separated. |
+
+The state column of `cache stats` is one of:
+
+- **live**: within its TTL, so the next run serves it.
+- **expired**: past its TTL, or its collector is configured with a TTL of `0`.
+- **corrupt**: unreadable, truncated, or tagged as a different collector; ignored and rewritten by the next run.
+- **stale-schema**: written by another version's schema tag; likewise ignored and rewritten.
+- **unknown**: belongs to a collector that is never cached, so it is never read.
+
+Corrupt, truncated, stale-schema and unknown files are counted in the total as reclaimable, never as live. `cache stats` also prints the configured `limit`, whether the cache is `enabled`, and how many live entries the size cap has evicted so far.
+
+`cache clear` refuses to guess: with neither `--all` nor `--collector` it prints how much it would remove and exits non-zero, and `--yes` on its own means "yes, everything". A missing cache directory is reported as empty rather than as an error. Both `clear` and `prune` are safe to run while another `infors` is running: a file that disappears first counts as reclaimed, and a failed delete is reported on stderr without changing the exit code.
 
 ### Reloading Configs
 
@@ -567,6 +593,9 @@ Combine with other tools:
   - `infors --no-cache` — Disable the on-disk cache for this run.
   - `infors --refresh` — Ignore cached values and rewrite them.
   - `infors --cache-dir <path>` — Use a custom cache directory.
+  - `infors cache stats` — Show entries, bytes, age, TTL and state per collector.
+  - `infors cache prune` — Reclaim expired, corrupt and older-schema entries.
+  - `infors cache clear --all | --collector <name>` — Delete cached entries.
   - `infors --completions bash|zsh|fish` — Print shell completions.
   - `infors --no-color | --plain` — Disable ANSI colors (also honors `NO_COLOR`).
 

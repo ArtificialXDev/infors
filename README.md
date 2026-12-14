@@ -41,6 +41,7 @@ Head over to the [issues](https://github.com/Unanimous-Inc/infors/issues)!
     - [How to Edit](#how-to-edit)
     - [Config workflow](#config-workflow)
   - [💽 Caching](#-caching)
+    - [Managing the cache](#managing-the-cache)
   - [🎯 Roadmap](#-roadmap)
   - [🤝 Contributing](#-contributing)
   - [☕ Support infors](#-support-infors)
@@ -73,6 +74,7 @@ Head over to the [issues](https://github.com/Unanimous-Inc/infors/issues)!
 - 🧾 `--json` output, shell completions, and a JSON Schema for editor autocomplete
 - 🛠️ `infors config path|init|check|edit|show|schema` — find, validate, and see exactly what your config resolves to
 - 💽 Optional on-disk cache for slow collectors (`--no-cache`, `--refresh`, `--cache-dir`) plus `--timing` per-module profiling
+- 🧹 `infors cache stats|prune|clear` — see what is cached, reclaim what is stale, and bound the directory with `cache.max_bytes`
 - 🧩 20+ extra modules: swap, local IP, timezone, BIOS, boot mode, virtualization, GPU driver, battery time and more
 - 🖥️ Runs on Linux, Windows, macOS and FreeBSD — see [Supported platforms](#️-supported-platforms)
 
@@ -494,7 +496,8 @@ The cache lives in `$XDG_CACHE_HOME/infors` (usually `~/.cache/infors`) on Linux
 "cache": {
     "enabled": true,
     "ttl_seconds": { "packages": 86400, "theme": 3600, "wm": 3600 },
-    "dir": ""
+    "dir": "",
+    "max_bytes": 1048576
 }
 ```
 
@@ -505,7 +508,18 @@ The cache lives in `$XDG_CACHE_HOME/infors` (usually `~/.cache/infors`) on Linux
 
 Entries are versioned with a schema tag and the collector name. Corrupt, truncated or older-schema files are ignored and rewritten, writes use a temp file plus an atomic rename, and a failed write (read-only or full filesystem) is silently skipped. Cache keys include the flags that shaped the value (such as `package_managers`), so changing them never returns a stale entry, and `--json` output is byte-identical whether the cache is warm or cold.
 
-To clear it, delete the directory: `rm -rf ~/.cache/infors` (or the path in `cache.dir`).
+`max_bytes` caps the whole directory (1 MiB by default). A write that would exceed it reclaims expired entries first, then evicts the oldest ones, so the cache can never grow without a bound; `infors cache stats` reports the running eviction count. Set it to `0` to stop the cache from writing anything.
+
+### Managing the cache
+
+| Command | What it does |
+| ------- | ------------ |
+| `infors cache stats` | Per collector: entries, bytes, oldest/newest age, TTL and state — `live`, `expired`, `corrupt`, `stale-schema` or `unknown` — then a one-line total. Corrupt, truncated and older-schema files are counted as reclaimable, never as live. |
+| `infors cache prune` | Deletes everything that can never be served again (expired, corrupt, older schema, or a collector that is no longer cached) and reports the bytes reclaimed. Safe to run while `infors` is running. |
+| `infors cache clear --all` | Deletes every entry. |
+| `infors cache clear --collector packages` | Deletes one collector's entry; the flag repeats and accepts a comma-separated list. |
+
+`cache clear` never guesses: with neither `--all` nor `--collector` it prints how much it would remove and exits non-zero, and `--yes` alone means "yes, everything". Nothing outside the cache directory is ever touched, and a cache directory that does not exist is reported as empty instead of as an error. The output is plain text with no color, so `infors cache stats | grep packages` works in scripts.
 
 ## 🎯 Roadmap
 

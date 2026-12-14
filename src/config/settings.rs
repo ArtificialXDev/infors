@@ -65,6 +65,9 @@ pub struct Config {
     pub layout: Vec<LayoutItem>,
 }
 
+/// The default size cap for the whole cache directory (1 MiB).
+pub const DEFAULT_MAX_BYTES: u64 = 1_048_576;
+
 /// The optional `cache` block: on-disk caching for slow collectors.
 ///
 /// `ttl_seconds` only accepts the collectors that support caching; unknown
@@ -75,6 +78,7 @@ pub struct CacheSection {
     pub enabled: bool,
     pub ttl_seconds: HashMap<String, u64>,
     pub dir: Option<String>,
+    pub max_bytes: u64,
 }
 
 impl Default for CacheSection {
@@ -83,6 +87,7 @@ impl Default for CacheSection {
             enabled: true,
             ttl_seconds: HashMap::new(),
             dir: None,
+            max_bytes: DEFAULT_MAX_BYTES,
         }
     }
 }

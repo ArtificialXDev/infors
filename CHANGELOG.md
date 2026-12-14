@@ -4,6 +4,23 @@ All notable changes to infors are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `infors cache stats` — per collector: entries, bytes, oldest/newest age, configured TTL and
+  state (`live`, `expired`, `corrupt`, `stale-schema`, `unknown`), then a one-line total, the
+  configured size cap and a running eviction counter. Corrupt, truncated and older-schema files
+  are reported as reclaimable instead of live.
+- `infors cache prune` — deletes entries that are expired, corrupt, older-schema, or belong to a
+  collector that is no longer cached, and reports the bytes reclaimed. Safe to run while another
+  `infors` writes the same directory.
+- `infors cache clear [--all] [--collector <name>]... [--yes]` — deletes the selected entries. With
+  no target it prints what it would remove and exits non-zero; `--yes` alone clears everything.
+- `cache.max_bytes` in the `cache` config section (default 1 MiB) caps the whole cache directory: a
+  write that would exceed it reclaims expired entries first, then evicts the oldest, and `0` stops
+  the cache from writing at all.
+
 ## [2.1.0] - 2026-12-14
 
 Nine bundled color themes plus your own, a first-class `config` toolkit, and an opt-in collector

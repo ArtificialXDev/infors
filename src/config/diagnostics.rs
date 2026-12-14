@@ -45,7 +45,7 @@ pub const FLAGS_KEYS: &[&str] = &[
 ];
 
 /// Keys accepted inside the optional `cache` object.
-pub const CACHE_KEYS: &[&str] = &["enabled", "ttl_seconds", "dir"];
+pub const CACHE_KEYS: &[&str] = &["enabled", "ttl_seconds", "dir", "max_bytes"];
 
 /// Keys accepted inside the optional `logo` object.
 pub const LOGO_KEYS: &[&str] = &["type", "source", "padding"];

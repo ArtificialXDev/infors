@@ -138,7 +138,13 @@ pub const DEFAULT_CONFIG: &str = r#"// ===============================
 
         // Cache directory override. Empty uses the platform cache dir
         // (Linux: $XDG_CACHE_HOME/infors, Windows: %LOCALAPPDATA%\infors\cache).
-        "dir": ""
+        "dir": "",
+
+        // Size cap for the whole cache in bytes (default 1 MiB = 1048576).
+        // A write that would exceed it reclaims expired entries first, then
+        // evicts the oldest ones, so the cache can never grow unboundedly.
+        // Set it to 0 to stop the cache from writing anything at all.
+        "max_bytes": 1048576
     },
 
     // Optional logo overrides: custom ASCII source and spacing.

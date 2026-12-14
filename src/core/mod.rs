@@ -959,6 +959,7 @@ mod tests {
             refresh: false,
             dir: Some(dir.to_path_buf()),
             ttl_seconds: default_ttl_map(),
+            ..CacheConfig::default()
         }
     }
 

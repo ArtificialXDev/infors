@@ -10,6 +10,7 @@ written in Rust.
 .EX
 infors [OPTIONS]
 infors config <SUBCOMMAND> [OPTIONS]
+infors cache <SUBCOMMAND> [OPTIONS]
 .EE
 .SS DESCRIPTION
 \f[B]infors\f[R] is a modern, fast, and highly configurable system
@@ -340,6 +341,40 @@ file on disk.
 Unknown keys and unknown module names are reported on stderr as
 warnings with a \[dq]did you mean\[dq] suggestion.
 They never abort a run, so existing configs keep working.
+.IP \[bu] 2
+\f[CR]cache stats\f[R]
+.PD 0
+.P
+.PD
+Report, per collector, the number of entries, their bytes, the oldest and
+newest age, the configured TTL, and the state \[em]
+\f[CR]live\f[R], \f[CR]expired\f[R], \f[CR]corrupt\f[R],
+\f[CR]stale\-schema\f[R] or \f[CR]unknown\f[R] \[em] followed by a
+one\-line total and the size cap\[aq]s eviction counter.
+Corrupt, truncated and older\-schema files are counted as reclaimable,
+never as live.
+The output is plain text with no color.
+.IP \[bu] 2
+\f[CR]cache clear [\-\-all] [\-\-collector <NAME>]... [\-\-yes]\f[R]
+.PD 0
+.P
+.PD
+Delete the named collectors\[aq] entries, or every entry with
+\f[CR]\-\-all\f[R].
+With neither flag it prints what it would remove and removes nothing;
+\f[CR]\-\-yes\f[R] on its own clears everything.
+A missing cache directory is reported as empty, not as an error.
+.IP \[bu] 2
+\f[CR]cache prune\f[R]
+.PD 0
+.P
+.PD
+Delete entries that are expired, corrupt, older\-schema, or belong to a
+collector that is no longer cached, and report the bytes reclaimed.
+Safe to run while \f[CR]infors\f[R] is running.
+.PP
+Nothing outside the resolved cache directory is ever modified, and a
+failed delete never changes the exit code.
 .SS CONFIGURATION
 infors uses a single JSONC file for configuration, typically located
 at:
@@ -484,8 +519,9 @@ On Windows it is \f[CR]%LOCALAPPDATA%\\infors\\cache\f[R].
 .IP \[bu] 2
 \f[CR]\[ti]/.config/infors/themes/*.jsonc\f[R] (user themes)
 .IP \[bu] 2
-\f[CR]\[ti]/.cache/infors/\f[R] (cache; delete it to clear, or honor
-\f[CR]cache.dir\f[R] / \f[CR]\-\-cache\-dir\f[R])
+\f[CR]\[ti]/.cache/infors/\f[R] (cache; \f[CR]infors cache clear
+\-\-all\f[R] empties it, or honor \f[CR]cache.dir\f[R] /
+\f[CR]\-\-cache\-dir\f[R])
 .SS WIKI
 Please report bugs or feature requests at:
 .PD 0
