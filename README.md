@@ -66,7 +66,7 @@ Head over to the [issues](https://github.com/Unanimous-Inc/infors/issues)!
 - 📦 Detects installed packages, shell, GPU, DE/WM, and more
 - 🖼️ Custom ASCII art support and override via config
 - 🎨 Supports theme-based color profiles (`ascii_colors=distro`, etc.)
-- 🎨 Nine bundled color themes via `--theme <name>` and `--list-themes` — labels, values, and the logo recolor together
+- 🎨 Nine bundled color themes plus your own `themes/*.jsonc` files via `--theme <name>` and `--list-themes` — labels, values, and the logo recolor together
 - 🔌 Single JSONC config: `~/.config/infors/config.jsonc`
 - 🧵 Accepts piped ASCII input — use `fortune | cowsay | infors` for dynamic text logos
 - 🍩 `--donut` easter egg: spin your ASCII logo as a 3D donut in the terminal
@@ -102,7 +102,7 @@ infors ships nine color themes that recolor labels, values, separators, and the 
 together, so a whole layout can match your desktop instead of only the logo palette.
 
 ```bash
-infors --list-themes           # preview every theme with a swatch line
+infors --list-themes           # preview every theme, marked bundled or user
 infors --theme nord            # use a theme for this run
 infors --no-theme              # ignore config/CLI themes, use the built-in default
 ```
@@ -129,6 +129,53 @@ exactly as they did before, and `--json` output is unaffected.
 
 Custom layouts can use the theme roles directly: `${title}`, `${label}`, `${value}`, `${accent}`,
 `${key}`, `${separator}`, `${error}`, and `${warn}`.
+
+### Your own themes
+
+Drop a `.jsonc` file into the themes directory and it becomes a theme you can pass to `--theme` or
+the `theme` config key:
+
+| Platform | Themes directory |
+| --- | --- |
+| Linux / BSD | `$XDG_CONFIG_HOME/infors/themes` (usually `~/.config/infors/themes`) |
+| Windows | `%APPDATA%\infors\themes` |
+
+Set `INFORS_THEMES_DIR` to scan a different directory instead (handy for portable installs and
+dotfile managers).
+
+Each file holds one palette with the same fields as the bundled themes. The file name without
+`.jsonc` is the theme name unless the file sets `name`. JSONC lets you write `\x1b` for ESC, so
+colors stay readable. `assets/example-theme.jsonc` is a fully commented starting point:
+
+```jsonc
+{
+    "name": "nord-ish",                  // optional; defaults to the file name
+    "description": "Nord-derived blues", // optional; shown by --list-themes
+    "palette": {
+        "title":     "\x1b[1;38;5;110m",
+        "label":     "\x1b[38;5;109m",
+        "value":     "\x1b[0;38;5;254m",
+        "accent":    "\x1b[38;5;139m",
+        "key":       "\x1b[38;5;109m",
+        "separator": "\x1b[38;5;240m",
+        "error":     "\x1b[38;5;131m",
+        "warn":      "\x1b[38;5;186m",
+        "ascii": ["\x1b[38;5;109m", "\x1b[38;5;110m", "\x1b[38;5;144m", "\x1b[38;5;186m",
+                  "\x1b[38;5;139m", "\x1b[38;5;131m", "\x1b[38;5;254m", "\x1b[38;5;240m"]
+    }
+}
+```
+
+- **Precedence.** A user file wins over a bundled theme with the same name, so `nord.jsonc`
+  replaces `nord` for both `--theme nord` and the config key. `--no-theme` still forces the
+  built-in `default`.
+- **Partial palettes.** Any color you omit falls back to the default palette, and infors prints one
+  warning on stderr naming the missing fields, so a work-in-progress theme still renders.
+- **Broken files.** A file that is not UTF-8, is not valid JSONC, or has a field with the wrong type
+  is reported with the file name, the field and the expected type, then skipped; asking for that
+  theme falls back to `default` instead of aborting the run.
+- **Source column.** `--list-themes` marks every row `bundled` or `user`, and the name and swatch
+  columns stay aligned.
 
 ---
 

@@ -73,10 +73,16 @@ fn main() {
         }
     };
 
+    let user_themes = modules::theme::load_user_themes();
+    for warning in user_themes.warnings() {
+        eprintln!("⚠️ {warning}");
+    }
+
     let resolved_theme = match modules::theme::resolve(
         overrides.theme.as_deref(),
         config.theme.as_deref(),
         overrides.no_theme,
+        &user_themes,
     ) {
         Ok(resolved) => resolved,
         Err(err) => {
@@ -84,7 +90,7 @@ fn main() {
             std::process::exit(1);
         }
     };
-    if let Some(warning) = resolved_theme.warning.as_deref() {
+    for warning in &resolved_theme.warnings {
         eprintln!("⚠️ {warning}");
     }
 

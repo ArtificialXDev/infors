@@ -15,6 +15,8 @@ pub const DEFAULT_CONFIG: &str = r#"// ===============================
     // Color theme applied to labels, values, and the ASCII art palette.
     // Options: "default", "catppuccin-mocha", "catppuccin-latte", "gruvbox-dark",
     //          "nord", "tokyo-night", "dracula", "solarized-dark", "monochrome"
+    // Every *.jsonc file in the `themes` directory next to this file adds a theme
+    // and shadows a bundled one with the same name.
     // Override per run with --theme <name>; `infors --list-themes` previews them.
     // An explicit "ascii_colors" value still wins over the theme for the logo.
     "theme": "default",

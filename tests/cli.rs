@@ -79,6 +79,13 @@ impl Sandbox {
         path
     }
 
+    /// Writes a user theme into the sandbox themes directory. `run` points
+    /// `INFORS_THEMES_DIR` there, so the test does not depend on where the
+    /// platform config directory lives.
+    fn write_theme(&self, name: &str, contents: &str) {
+        self.write(&format!("themes/{name}"), contents);
+    }
+
     fn run(&self, args: &[&str]) -> Output {
         let mut command = Command::new(BIN);
         command
@@ -88,6 +95,7 @@ impl Sandbox {
             .env("LOCALAPPDATA", self.root.join("localappdata"))
             .env("HOME", self.root.join("home"))
             .env("USERPROFILE", self.root.join("home"))
+            .env("INFORS_THEMES_DIR", self.root.join("themes"))
             .env_remove("NO_COLOR")
             .env_remove("VISUAL")
             .env_remove("EDITOR")
@@ -249,9 +257,9 @@ fn list_themes_prints_every_documented_theme() {
     let listing = strip_ansi(&stdout(&output));
 
     let schema = schema();
-    let names = schema["properties"]["theme"]["enum"]
+    let names = schema["properties"]["theme"]["anyOf"][0]["enum"]
         .as_array()
-        .expect("schema enumerates theme names");
+        .expect("schema enumerates bundled theme names");
     for name in names {
         let name = name.as_str().expect("theme names are strings");
         assert!(
@@ -277,6 +285,87 @@ fn theme_flag_colors_the_output() {
         stdout(&nord).contains("\u{1b}[1;38;5;110m"),
         "nord's title color should reach stdout: {:?}",
         stdout(&nord)
+    );
+}
+
+#[test]
+fn user_theme_file_drives_the_output() {
+    let sandbox = Sandbox::new("theme-user-file");
+    sandbox.write_theme(
+        "custom.jsonc",
+        r#"{
+            "name": "custom",
+            "description": "integration-test palette",
+            "palette": {
+                "title": "\u001b[1;38;5;201m",
+                "label": "\u001b[38;5;202m",
+                "value": "\u001b[0;38;5;203m",
+                "accent": "\u001b[38;5;204m",
+                "key": "\u001b[38;5;202m",
+                "separator": "\u001b[38;5;240m",
+                "error": "\u001b[38;5;131m",
+                "warn": "\u001b[38;5;186m",
+                "ascii": [
+                    "\u001b[38;5;201m", "\u001b[38;5;202m", "\u001b[38;5;203m", "\u001b[38;5;204m",
+                    "\u001b[38;5;205m", "\u001b[38;5;206m", "\u001b[38;5;207m", "\u001b[38;5;208m"
+                ]
+            }
+        }"#,
+    );
+
+    let output = sandbox.run(&[
+        "--no-config",
+        "--no-cache",
+        "--modules",
+        "titles",
+        "--theme",
+        "custom",
+    ]);
+    assert_success(&output);
+    assert!(
+        stdout(&output).contains("\u{1b}[1;38;5;201m"),
+        "the user theme's title color should reach stdout: {:?}",
+        stdout(&output)
+    );
+    assert!(
+        !stderr(&output).contains("Theme file"),
+        "a complete user theme must not warn: {:?}",
+        stderr(&output)
+    );
+
+    let listing = sandbox.run(&["--list-themes"]);
+    assert_success(&listing);
+    let listing = strip_ansi(&stdout(&listing));
+    assert!(
+        listing
+            .lines()
+            .any(|line| line.starts_with("custom") && line.contains("user")),
+        "`--list-themes` should mark the user theme:\n{listing}"
+    );
+}
+
+#[test]
+fn broken_user_theme_warns_and_falls_back_to_default() {
+    let sandbox = Sandbox::new("theme-user-broken");
+    sandbox.write_theme("oops.jsonc", r#"{ palette: { title: 42 } }"#);
+
+    let output = sandbox.run(&[
+        "--no-config",
+        "--no-cache",
+        "--modules",
+        "titles",
+        "--theme",
+        "oops",
+    ]);
+    assert_success(&output);
+
+    let err = stderr(&output);
+    assert!(err.contains("oops.jsonc"), "stderr was: {err}");
+    assert!(err.contains("palette.title"), "stderr was: {err}");
+    assert!(err.contains("expected a string"), "stderr was: {err}");
+    assert!(
+        err.contains("falls back to \"default\""),
+        "stderr was: {err}"
     );
 }
 
