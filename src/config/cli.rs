@@ -775,6 +775,7 @@ mod tests {
     }
 
     /// The root that `infors` puts its `infors/` directory under.
+    #[cfg(unix)]
     fn config_root(dir: &crate::test_utils::TempDir) -> std::path::PathBuf {
         if cfg!(target_os = "macos") {
             dir.path().join("Library").join("Application Support")
