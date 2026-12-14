@@ -410,13 +410,56 @@ mod tests {
         }
     }
 
+    /// Golden files are text: a CRLF checkout must not count as a regression.
+    fn normalize(text: &str) -> String {
+        text.replace("\r\n", "\n")
+    }
+
+    /// The module list is platform-dependent (`wsl` is Linux-only), so the
+    /// golden comparison keeps its line but ignores its contents; the module
+    /// names themselves are covered by `rich_shells_offer_module_theme_and_shell_names`.
+    fn mask_module_list(script: &str) -> String {
+        script
+            .lines()
+            .map(|line| {
+                let is_module_list = line.contains("$moduleNames = @(")
+                    || line.contains("def \"nu-complete infors modules\"")
+                    || line.contains("var infors-modules = [");
+                if is_module_list {
+                    "<module list>"
+                } else {
+                    line
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    fn stable(script: &str) -> String {
+        mask_module_list(&normalize(script))
+    }
+
     #[test]
     fn every_shell_matches_its_golden_file() {
         for shell in SHELLS {
             assert_eq!(
-                render(shell),
-                golden(shell),
+                stable(&render(shell)),
+                stable(golden(shell)),
                 "{shell} completions drifted from their golden file"
+            );
+        }
+    }
+
+    #[test]
+    fn the_golden_comparison_ignores_the_platform_module_list() {
+        for shell in ["powershell", "nushell", "elvish"] {
+            let script = render(shell);
+            let without_wsl = script.replace("'wsl' ", "").replace(", 'wsl'", "");
+            assert_ne!(script, without_wsl, "{shell} should list wsl on Linux");
+            assert_eq!(
+                stable(&script),
+                stable(&without_wsl),
+                "{shell} golden check must ignore the module list"
             );
         }
     }

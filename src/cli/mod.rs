@@ -480,9 +480,10 @@ mod tests {
 
     #[test]
     fn the_help_option_block_matches_the_shipped_text() {
+        let golden = include_str!("golden/options.txt").replace("\r\n", "\n");
         assert_eq!(
             render_options(),
-            include_str!("golden/options.txt"),
+            golden,
             "the --help option block drifted from its golden file"
         );
     }
