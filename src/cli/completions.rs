@@ -627,7 +627,10 @@ mod tests {
 
     #[test]
     fn fish_keeps_the_editor_placeholders_literal() {
-        let probe = std::process::Command::new("fish").arg("-c").arg("exit 0").status();
+        let probe = std::process::Command::new("fish")
+            .arg("-c")
+            .arg("exit 0")
+            .status();
         match probe {
             Ok(status) if status.success() => {}
             _ => {
