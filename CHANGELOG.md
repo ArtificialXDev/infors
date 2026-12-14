@@ -6,6 +6,12 @@ All notable changes to infors are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `--donut` now shows the distro logo instead of a generic shaded ring. The ASCII logo is rasterised
+  once per run into an ink mask and that mask drives the brightness, so Arch's "A", Debian's swirl and
+  NixOS's lambda read as silhouettes while the logo turns in 3D over the spinning torus.
+
 ## [2.1.0] - 2026-12-14
 
 Nine bundled color themes plus your own, a first-class `config` toolkit, and an opt-in collector
