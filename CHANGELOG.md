@@ -6,26 +6,13 @@ All notable changes to infors are documented here. The format follows
 
 ## [Unreleased]
 
-### Added
-
-- `infors cache stats` — per collector: entries, bytes, oldest/newest age, configured TTL and
-  state (`live`, `expired`, `corrupt`, `stale-schema`, `unknown`), then a one-line total, the
-  configured size cap and a running eviction counter. Corrupt, truncated and older-schema files
-  are reported as reclaimable instead of live.
-- `infors cache prune` — deletes entries that are expired, corrupt, older-schema, or belong to a
-  collector that is no longer cached, and reports the bytes reclaimed. Safe to run while another
-  `infors` writes the same directory.
-- `infors cache clear [--all] [--collector <name>]... [--yes]` — deletes the selected entries. With
-  no target it prints what it would remove and exits non-zero; `--yes` alone clears everything.
-- `cache.max_bytes` in the `cache` config section (default 1 MiB) caps the whole cache directory: a
-  write that would exceed it reclaims expired entries first, then evicts the oldest, and `0` stops
-  the cache from writing at all.
-
 ## [2.1.0] - 2026-12-14
 
 Nine bundled color themes plus your own, a first-class `config` toolkit, and an opt-in collector
 cache with `--timing`, on top of much wider coverage: 50 distributions detected from os-release, a
-rewritten package counter, and new macOS and FreeBSD backends.
+rewritten package counter, and new macOS and FreeBSD backends. The release binary is also 70%
+smaller than 2.0.0's, and the repository now carries a Nix flake and a Docker image alongside the
+packages.
 
 ### Added
 
@@ -53,6 +40,18 @@ rewritten package counter, and new macOS and FreeBSD backends.
   (`enabled`, `ttl_seconds`, `dir`) and the `--no-cache`, `--refresh` and `--cache-dir <path>` flags.
   Dynamic values (disk, memory, uptime, song, battery, CPU frequency) are never cached; corrupt, truncated or
   older-schema entries are ignored and rewritten, and writes are atomic.
+- `infors cache stats` — per collector: entries, bytes, oldest/newest age, configured TTL and
+  state (`live`, `expired`, `corrupt`, `stale-schema`, `unknown`), then a one-line total, the
+  configured size cap and a running eviction counter. Corrupt, truncated and older-schema files
+  are reported as reclaimable instead of live.
+- `infors cache prune` — deletes entries that are expired, corrupt, older-schema, or belong to a
+  collector that is no longer cached, and reports the bytes reclaimed. Safe to run while another
+  `infors` writes the same directory.
+- `infors cache clear [--all] [--collector <name>]... [--yes]` — deletes the selected entries. With
+  no target it prints what it would remove and exits non-zero; `--yes` alone clears everything.
+- `cache.max_bytes` in the `cache` config section (default 1 MiB) caps the whole cache directory: a
+  write that would exceed it reclaims expired entries first, then evicts the oldest, and `0` stops
+  the cache from writing at all.
 - `--timing` prints a stable per-module wall-time table (module, milliseconds, cache hit) to stderr, keeping
   stdout clean for pipes and `--json`.
 - Table-driven distro detection off `/etc/os-release` (plus `lsb-release`, OpenWrt and Termux
@@ -79,6 +78,15 @@ rewritten package counter, and new macOS and FreeBSD backends.
   tests that also run on Linux. The README, manual and man page now carry a supported-platforms table
   that states plainly what CI runs: Linux, Windows and macOS, with FreeBSD cross-compiled and linted
   but never executed.
+- Packaging beyond the release archives: a `flake.nix` that builds the crate against `libX11` and
+  `libXrandr` with nixpkgs pinned by revision, exposing `apps.default` and a `devShells.default` that
+  carries the toolchain and those libraries, and a multi-stage `Dockerfile` that compiles on
+  `rust:1.88-slim-bookworm` and ships the binary on `debian:bookworm-slim` with only `libx11-6` and
+  `libxrandr2` added, running as an unprivileged user with `infors` as the entrypoint; `.dockerignore`
+  keeps `target/`, `.git/` and the test fixtures out of the build context. The README documents both
+  plus a fully static `x86_64-unknown-linux-musl` build, which needs musl builds of both X11 libraries
+  and fails at link time on a glibc host without them. All three are Linux-only: FreeBSD stays
+  cross-compiled and linted with no packaged artifact.
 
 ### Changed
 
@@ -91,11 +99,32 @@ rewritten package counter, and new macOS and FreeBSD backends.
   gated on the tag's own `Cargo.toml` and on a successful build, packaging-tool versions are pinned,
   and every third-party action is pinned to a full commit SHA.
 - Dependabot keeps cargo and GitHub Actions dependencies current on a weekly schedule.
+- The release profile now sets `opt-level = "s"`, `lto = "fat"`, `codegen-units = 1` and
+  `strip = "symbols"`: together with the dependency removal below, the release binary on x86_64 Linux
+  went from 4,441,648 to 1,328,688 bytes, 70% smaller. Startup does not improve and was not expected
+  to — a run is dominated by `/proc` reads, not by binary size or page faults. `panic = "abort"` was
+  measured and left out because it turns a panic exit into `SIGABRT` with a core dump.
+- CI now lints every workflow and the shell in its `run:` steps with actionlint, with shellcheck
+  enabled.
 
 ### Fixed
 
+- Shell completions: the `fish` completion for `config edit` stored the user's `$VISUAL`/`$EDITOR`
+  path where it should have kept the literal "Open the config in $VISUAL/$EDITOR", because fish
+  expands `$NAME` inside double quotes when a script is sourced. Every fish description is now
+  escaped.
+- A piped logo is stripped of every escape sequence, not only SGR color codes: an OSC window title or
+  an `ESC [2K` used to be echoed into the layout and skew the alignment.
 - `--donut` emitted a trailing ANSI reset in plain output (piped, or with `NO_COLOR` set); the reset
   is now gated on the same conditions as the colored frames, so plain output stays byte-identical.
+
+### Removed
+
+- The `regex` crate, and with it `regex-automata`, `regex-syntax` and `aho-corasick` — 39 locked
+  packages become 35. It existed only to strip SGR codes from colored output and is replaced by a
+  hand-written single-pass byte scanner in `src/ansi.rs` that the output path and the donut renderer
+  share, in place of the duplicate the donut kept privately. Anything that vendors infors no longer
+  pulls in a regex engine.
 
 ## [2.0.0] - 2026-12-12
 
