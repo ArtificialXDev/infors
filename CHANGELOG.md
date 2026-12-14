@@ -28,6 +28,10 @@ rewritten package counter, and new macOS and FreeBSD backends.
 - `infors config check` reports parse errors as `file:line:column` with the offending key and a hint; unknown keys and modules are non-fatal warnings with "did you mean" suggestions.
 - `infors config show` prints the effective configuration (defaults + file + CLI flags) as JSONC.
 - Shell completions and `--help` now cover the `config` subcommands.
+- Shell completions for `powershell`, `nushell` and `elvish` join `bash`, `zsh` and `fish`, all rendered
+  from the same option table that generates `--help`: every script covers each flag, both halves of every
+  boolean toggle and the `config` subcommands with their flags, and the three new scripts also complete
+  module names and bundled theme names as values.
 - Optional on-disk cache for the slow collectors (`packages`, `theme`, `wm`) with the `cache` config section
   (`enabled`, `ttl_seconds`, `dir`) and the `--no-cache`, `--refresh` and `--cache-dir <path>` flags.
   Dynamic values (disk, memory, uptime, song, battery, CPU frequency) are never cached; corrupt, truncated or
