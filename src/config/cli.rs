@@ -753,11 +753,34 @@ mod tests {
         assert!(filtered.layout.len() < config.layout.len());
     }
 
+    /// Redirects the platform config directory into `dir`.
+    ///
+    /// `dirs` honours `XDG_CONFIG_HOME` on Linux and the BSDs, but on macOS it
+    /// derives `~/Library/Application Support` from `HOME`, so the tests set
+    /// whichever variable this platform actually reads.
     #[cfg(unix)]
     fn with_config_home(dir: &crate::test_utils::TempDir) -> crate::test_utils::EnvLock {
-        let lock = crate::test_utils::EnvLock::acquire(&["XDG_CONFIG_HOME"]);
-        lock.set_var("XDG_CONFIG_HOME", dir.path().to_str().expect("utf-8 path"));
+        let lock = if cfg!(target_os = "macos") {
+            crate::test_utils::EnvLock::acquire(&["HOME"])
+        } else {
+            crate::test_utils::EnvLock::acquire(&["XDG_CONFIG_HOME"])
+        };
+        let path = dir.path().to_str().expect("utf-8 path");
+        if cfg!(target_os = "macos") {
+            lock.set_var("HOME", path);
+        } else {
+            lock.set_var("XDG_CONFIG_HOME", path);
+        }
         lock
+    }
+
+    /// The root that `infors` puts its `infors/` directory under.
+    fn config_root(dir: &crate::test_utils::TempDir) -> std::path::PathBuf {
+        if cfg!(target_os = "macos") {
+            dir.path().join("Library").join("Application Support")
+        } else {
+            dir.path().to_path_buf()
+        }
     }
 
     #[cfg(unix)]
@@ -765,7 +788,7 @@ mod tests {
     fn init_writes_defaults_keeps_existing_and_honors_force() {
         let dir = crate::test_utils::TempDir::new("init");
         let _lock = with_config_home(&dir);
-        let path = dir.path().join("infors").join("config.jsonc");
+        let path = config_root(&dir).join("infors").join("config.jsonc");
 
         let init = parse(&args(&["init"]), None, false)
             .expect("ok")
@@ -795,8 +818,8 @@ mod tests {
     fn check_passes_valid_fixture_and_fails_broken_ones() {
         let dir = crate::test_utils::TempDir::new("check");
         let _lock = with_config_home(&dir);
-        std::fs::create_dir_all(dir.path().join("infors")).expect("create config dir");
-        let path = dir.path().join("infors").join("config.jsonc");
+        std::fs::create_dir_all(config_root(&dir).join("infors")).expect("create config dir");
+        let path = config_root(&dir).join("infors").join("config.jsonc");
 
         std::fs::write(&path, "{ flags: { memory_unit: \"gib\" } }").expect("write valid");
         let check = parse(&args(&["check"]), None, false)
