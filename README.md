@@ -60,18 +60,124 @@ Every release also publishes prebuilt binaries on the
 | Other Linux | `infors-2.1.0-linux-x86_64.tar.gz`, `infors-2.1.0-linux-aarch64.tar.gz` |
 | Windows | `infors-2.1.0-windows-x86_64.zip` (a bare `.exe` is attached too) |
 
-Building from source needs Rust 1.88, the crate's MSRV:
+Homebrew, winget and the AUR are **not published yet** — there is no `brew install infors`,
+`winget install infors` or `yay -S infors` to point at today, so Arch and macOS users run
+`cargo install infors`. Per-platform commands follow.
+
+### Debian / Ubuntu (`.deb`)
+
+```bash
+sudo dpkg -i infors-2.1.0-debian-x86_64.deb
+# ARM64: infors-2.1.0-debian-aarch64.deb
+```
+
+### Fedora / RHEL / CentOS (`.rpm`)
+
+```bash
+sudo rpm -i infors-2.1.0-rhel-x86_64.rpm
+# or
+sudo dnf install infors-2.1.0-rhel-x86_64.rpm
+```
+
+### Other Linux distributions (`.tar.gz`)
+
+```bash
+tar -xzf infors-2.1.0-linux-x86_64.tar.gz
+./infors
+# ARM64: infors-2.1.0-linux-aarch64.tar.gz
+```
+
+### Windows (`.zip`)
+
+Download the `.zip` (or the bare `.exe`) from the
+[Releases page](https://github.com/Unanimous-Inc/infors/releases), unpack it, and run `infors.exe`
+from a terminal that can find it on `PATH`:
+
+```powershell
+Expand-Archive infors-2.1.0-windows-x86_64.zip -DestinationPath $env:USERPROFILE\bin
+```
+
+### Arch Linux: no AUR package yet
+
+There is no AUR package today, so `yay -S infors` and `makepkg` against an `infors` PKGBUILD will
+fail. Until one is published, use the prebuilt tarball above, `cargo install infors`, or build from
+source. Arch is a first-class target in the platform table; only the packaging is missing.
+
+### macOS: no Homebrew formula or winget manifest yet
+
+There is no Homebrew formula and no winget manifest either. macOS users run `cargo install infors`,
+Windows users take the `.zip` above.
+
+### Build from source
+
+Needs Rust 1.88, the crate's MSRV:
 
 ```bash
 git clone https://github.com/Unanimous-Inc/infors.git
 cd infors
-cargo build --release        # binary at target/release/infors
+cargo build --release
+cp target/release/infors ~/.local/bin/     # or any directory on your PATH
+infors
 ```
 
-Homebrew, winget and the AUR are **not published yet** — there is no `brew install infors`,
-`winget install infors` or `yay -S infors` to point at today. Per-platform packaging details, the
-Nix flake, the Docker image and the fully static musl build are under
-[Installation](#-installation).
+`cargo install infors` does the same from the published crate and puts the binary in `~/.cargo/bin`,
+which most rustup installs already have on `PATH`. If yours does not, add
+`export PATH="$HOME/.cargo/bin:$PATH"` to your shell.
+
+### Other ways to install
+
+Besides the packaged releases, infors ships a Nix flake and a Dockerfile, and builds as a static
+musl binary.
+
+#### Nix (flake)
+
+The flake at the repository root builds the crate, pins nixpkgs by revision, and ships a dev shell with the toolchain plus the X11 libraries the resolution module links:
+
+```bash
+# run the latest commit without installing anything
+nix run github:Unanimous-Inc/infors
+
+# or install it into your profile
+nix profile install github:Unanimous-Inc/infors
+
+# work on it
+git clone https://github.com/Unanimous-Inc/infors.git
+cd infors
+nix develop            # rustc, cargo, rustfmt, clippy, pkg-config, libX11, libXrandr
+nix build .#default
+./result/bin/infors --version
+```
+
+`nix build .#default` and `apps.default` both resolve to the same binary. The flake names nixpkgs by commit; run `nix flake lock` in your clone once if you would rather carry a `flake.lock`.
+
+#### Docker
+
+```bash
+docker build -t infors .
+docker run --rm infors              # the container's own system info
+docker run --rm infors --version
+docker run --rm infors --json
+```
+
+The image compiles on `rust:1.88-slim-bookworm` and runs on `debian:bookworm-slim` with only `libx11-6` and `libxrandr2` added, as the unprivileged `infors` user. Debian slim is the runtime base rather than distroless because infors shells out to optional helpers (`lspci`, `xrandr`, `xprop`, package managers): a distroless image has no shell to install or debug those, and no way to add them later without rebuilding. The container describes the container, so add `--pid=host --net=host` and mount `/etc/os-release` read-only if you want closer-to-host values.
+
+#### Fully static binary
+
+```bash
+rustup target add x86_64-unknown-linux-musl
+cargo build --release --target x86_64-unknown-linux-musl
+```
+
+The Linux resolution module links `libX11` and `libXrandr` directly, so the musl target needs musl builds of both. The straightforward route is a musl host or container:
+
+```bash
+docker run --rm -v "$PWD:/src" -w /src rust:alpine sh -c \
+  'apk add --no-cache build-base libx11-dev libxrandr-dev && cargo build --release --target x86_64-unknown-linux-musl'
+```
+
+A `glibc` host without those musl libraries will fail at link time with `cannot find -lX11`, not at compile time.
+
+---
 
 ## 💬 Feedback & Issues
 
@@ -82,6 +188,17 @@ Head over to the [issues](https://github.com/Unanimous-Inc/infors/issues)!
 
 - [🧠 infors](#-infors)
   - [📦 Install](#-install)
+    - [Debian / Ubuntu (`.deb`)](#debian--ubuntu-deb)
+    - [Fedora / RHEL / CentOS (`.rpm`)](#fedora--rhel--centos-rpm)
+    - [Other Linux distributions (`.tar.gz`)](#other-linux-distributions-targz)
+    - [Windows (`.zip`)](#windows-zip)
+    - [Arch Linux: no AUR package yet](#arch-linux-no-aur-package-yet)
+    - [macOS: no Homebrew formula or winget manifest yet](#macos-no-homebrew-formula-or-winget-manifest-yet)
+    - [Build from source](#build-from-source)
+    - [Other ways to install](#other-ways-to-install)
+      - [Nix (flake)](#nix-flake)
+      - [Docker](#docker)
+      - [Fully static binary](#fully-static-binary)
   - [💬 Feedback \& Issues](#-feedback--issues)
   - [📚 Table of Contents](#-table-of-contents)
   - [🚀 Features](#-features)
@@ -90,19 +207,6 @@ Head over to the [issues](https://github.com/Unanimous-Inc/infors/issues)!
     - [Theme screenshots](#theme-screenshots)
     - [Your own themes](#your-own-themes)
   - [▨ Packaging Status](#-packaging-status)
-  - [📦 Installation](#-installation)
-    - [Arch Linux: no AUR package yet](#arch-linux-no-aur-package-yet)
-    - [Homebrew and winget: not published yet](#homebrew-and-winget-not-published-yet)
-    - [Install on Debian / Ubuntu (via .deb)](#install-on-debian--ubuntu-via-deb)
-    - [Install on Fedora / RHEL (via .rpm)](#install-on-fedora--rhel-via-rpm)
-    - [Install on other Linux distros (via tarball)](#install-on-other-linux-distros-via-tarball)
-    - [Install on Windows (via .zip)](#install-on-windows-via-zip)
-    - [Install from crates.io](#install-from-cratesio)
-    - [🛠️ Manual Installation (Build from Source)](#️-manual-installation-build-from-source)
-    - [Other ways to install](#other-ways-to-install)
-      - [Nix (flake)](#nix-flake)
-      - [Docker](#docker)
-      - [Fully static binary](#fully-static-binary)
   - [📥 Using Piped Input](#-using-piped-input)
   - [⚙️ Configuration](#️-configuration)
     - [flags section](#flags-section)
@@ -113,7 +217,6 @@ Head over to the [issues](https://github.com/Unanimous-Inc/infors/issues)!
     - [Managing the cache](#managing-the-cache)
   - [🎯 Roadmap](#-roadmap)
   - [🤝 Contributing](#-contributing)
-  - [☕ Support infors](#-support-infors)
   - [📄 License](#-license)
   - [💡 Inspiration](#-inspiration)
 
@@ -290,155 +393,6 @@ colors stay readable. `assets/example-theme.jsonc` is a fully commented starting
 | Arch Linux | AUR | ⚠️ not published yet |
 | macOS | Homebrew | ⚠️ not published yet |
 | Windows | winget | ⚠️ not published yet |
-
-## 📦 Installation
-
-
-### Arch Linux: no AUR package yet
-
-There is no AUR package today, so `yay -S infors` and `makepkg` against an `infors` PKGBUILD will
-fail. Until one is published, use the prebuilt tarball below, `cargo install infors`, or build from
-source. Arch is a first-class target in the platform table; only the packaging is missing.
-
-### Homebrew and winget: not published yet
-
-There is no Homebrew formula and no winget manifest either. macOS users build from source
-(`cargo install infors`), and Windows users take the `.zip` below.
-
-
-
-### Install on Debian / Ubuntu (via .deb)
-
-Every release ships `.deb` packages for `x86_64` and `aarch64` on the [GitHub Releases](https://github.com/Unanimous-Inc/infors/releases) page:
-
-```bash
-sudo dpkg -i infors-<version>-debian-x86_64.deb
-# ARM64: infors-<version>-debian-aarch64.deb
-```
-
-### Install on Fedora / RHEL (via .rpm)
-
-The release also builds an `.rpm` package for `x86_64`:
-
-```bash
-sudo rpm -i infors-<version>-rhel-x86_64.rpm
-# or
-sudo dnf install infors-<version>-rhel-x86_64.rpm
-```
-
-### Install on other Linux distros (via tarball)
-
-```bash
-tar -xzf infors-<version>-linux-x86_64.tar.gz
-./infors
-# ARM64: infors-<version>-linux-aarch64.tar.gz
-```
-
-### Install on Windows (via .zip)
-
-If you're on Windows, download the latest `.zip` (or the bare `.exe`) from the
-[GitHub Releases](https://github.com/Unanimous-Inc/infors/releases), unpack it, and run `infors.exe`
-from a terminal that can find it on `PATH`:
-
-```powershell
-Expand-Archive infors-<version>-windows-x86_64.zip -DestinationPath $env:USERPROFILE\bin
-```
-
-### Install from crates.io
-
-Make sure you have [Rust & Cargo](https://rustup.rs/) installed:
-
-```bash
-cargo install infors
-```
-
-After that, just run:
-
-```bash
-infors
-```
-
-If you hit issues with `PATH`, try adding `~/.cargo/bin` to your shell:
-
-```bash
-export PATH="$HOME/.cargo/bin:$PATH"
-```
-
----
-
-### 🛠️ Manual Installation (Build from Source)
-
-```bash
-git clone https://github.com/Unanimous-Inc/infors.git
-cd infors
-cargo build --release
-```
-
-Add to PATH:
-
-```bash
-cp target/release/infors ~/.local/bin/
-```
-
-Then run:
-
-```bash
-infors
-```
-
----
-
-### Other ways to install
-
-Besides the packaged releases, infors ships a Nix flake and a Dockerfile, and builds as a static musl binary.
-
-#### Nix (flake)
-
-The flake at the repository root builds the crate, pins nixpkgs by revision, and ships a dev shell with the toolchain plus the X11 libraries the resolution module links:
-
-```bash
-# run the latest commit without installing anything
-nix run github:Unanimous-Inc/infors
-
-# or install it into your profile
-nix profile install github:Unanimous-Inc/infors
-
-# work on it
-git clone https://github.com/Unanimous-Inc/infors.git
-cd infors
-nix develop            # rustc, cargo, rustfmt, clippy, pkg-config, libX11, libXrandr
-nix build .#default
-./result/bin/infors --version
-```
-
-`nix build .#default` and `apps.default` both resolve to the same binary. The flake names nixpkgs by commit; run `nix flake lock` in your clone once if you would rather carry a `flake.lock`.
-
-#### Docker
-
-```bash
-docker build -t infors .
-docker run --rm infors              # the container's own system info
-docker run --rm infors --version
-docker run --rm infors --json
-```
-
-The image compiles on `rust:1.88-slim-bookworm` and runs on `debian:bookworm-slim` with only `libx11-6` and `libxrandr2` added, as the unprivileged `infors` user. Debian slim is the runtime base rather than distroless because infors shells out to optional helpers (`lspci`, `xrandr`, `xprop`, package managers): a distroless image has no shell to install or debug those, and no way to add them later without rebuilding. The container describes the container, so add `--pid=host --net=host` and mount `/etc/os-release` read-only if you want closer-to-host values.
-
-#### Fully static binary
-
-```bash
-rustup target add x86_64-unknown-linux-musl
-cargo build --release --target x86_64-unknown-linux-musl
-```
-
-The Linux resolution module links `libX11` and `libXrandr` directly, so the musl target needs musl builds of both. The straightforward route is a musl host or container:
-
-```bash
-docker run --rm -v "$PWD:/src" -w /src rust:alpine sh -c \
-  'apk add --no-cache build-base libx11-dev libxrandr-dev && cargo build --release --target x86_64-unknown-linux-musl'
-```
-
-A `glibc` host without those musl libraries will fail at link time with `cannot find -lX11`, not at compile time.
 
 ---
 
