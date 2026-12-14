@@ -24,6 +24,15 @@
 
           cargoLock.lockFile = ./Cargo.lock;
 
+          # This test wants a PCI id database at /usr/share/hwdata/pci.ids,
+          # which the build sandbox does not have (its own INFORS_PCI_IDS
+          # fixture is set under the wrong case), so it only passes on hosts
+          # that ship the database.
+          checkFlags = [
+            "--skip"
+            "modules::linux::info::gpu::tests::test_collect_from_sysfs_formatting"
+          ];
+
           # src/modules/linux/desktop/resolution.rs links libX11 and libXrandr
           # directly, so both have to be on the linker path.
           nativeBuildInputs = [ pkgs.pkg-config ];
