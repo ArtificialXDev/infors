@@ -452,13 +452,17 @@ mod tests {
 
     #[test]
     fn the_golden_comparison_ignores_the_platform_module_list() {
+        let first_module = crate::core::module_names()[0];
         for shell in ["powershell", "nushell", "elvish"] {
             let script = render(shell);
-            let without_wsl = script.replace("'wsl' ", "").replace(", 'wsl'", "");
-            assert_ne!(script, without_wsl, "{shell} should list wsl on Linux");
+            let renamed = script.replace(
+                &format!("'{first_module}'"),
+                &format!("'{first_module}_not_a_module'"),
+            );
+            assert_ne!(script, renamed, "{shell} should list {first_module}");
             assert_eq!(
                 stable(&script),
-                stable(&without_wsl),
+                stable(&renamed),
                 "{shell} golden check must ignore the module list"
             );
         }
