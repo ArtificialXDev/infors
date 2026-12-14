@@ -23,6 +23,36 @@ Configuration lives in a single JSON\-with\-comments file
 .PP
 infors can also accept \f[B]piped input\f[R] to render as ASCII art.
 This allows users to display custom text logos via standard input.
+.SS SUPPORTED PLATFORMS
+.IP \[bu] 2
+\f[B]Linux\f[R] \[em] full module set, including distro detection, window
+manager and desktop environment, theme, resolution, battery and package
+managers.
+Tested in CI on \f[CR]ubuntu\-latest\f[R].
+.IP \[bu] 2
+\f[B]Windows\f[R] \[em] full module set from the registry and DXGI.
+Tested in CI on \f[CR]windows\-latest\f[R].
+.IP \[bu] 2
+\f[B]macOS 11+\f[R] \[em] full module set: distro and codename, model
+identifier, CPU, memory, disks, GPUs, \f[CR]pmset\f[R] battery, Homebrew
+and MacPorts.
+Tested in CI on \f[CR]macos\-latest\f[R].
+.IP \[bu] 2
+\f[B]FreeBSD\f[R] \[em] full module set: OS and kernel, SMBIOS model,
+CPU, memory, disks, \f[CR]pciconf\f[R] GPUs, ACPI battery and
+\f[CR]pkg\f[R].
+Cross\-compiled and linted from Linux; not executed in CI.
+.IP \[bu] 2
+\f[B]WSL\f[R] \[em] runs as the Linux build; the \f[CR]wsl\f[R] extra
+module reports the Windows build behind it.
+.PP
+Collectors return nothing rather than failing when a value is
+unavailable, so a module that does not exist on a platform shows
+\f[CR]Unknown\f[R] or stays blank.
+External commands in the macOS and FreeBSD backends are always bounded by
+a timeout.
+macOS and FreeBSD do not report CPU temperature without root, and Apple
+Silicon does not expose a CPU clock.
 .SS OPTIONS
 .IP \[bu] 2
 \f[CR]\-v\f[R], \f[CR]\-\-version\f[R]

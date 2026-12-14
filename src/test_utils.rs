@@ -18,7 +18,9 @@ pub(crate) struct EnvLock {
 
 impl EnvLock {
     pub(crate) fn acquire(vars: &[&str]) -> Self {
-        let guard = ENV_GUARD.lock().expect("env mutex poisoned");
+        // A test that panics while holding the guard must not poison the
+        // environment for every later test in the same process.
+        let guard = ENV_GUARD.lock().unwrap_or_else(|err| err.into_inner());
         let saved = vars
             .iter()
             .map(|key| (OsString::from(key), env::var_os(key)))

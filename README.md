@@ -23,6 +23,7 @@ Head over to the [issues](https://github.com/Unanimous-Inc/infors/issues)!
   - [📚 Table of Contents](#-table-of-contents)
   - [📸 Screenshots](#-screenshots)
   - [🚀 Features](#-features)
+  - [🖥️ Supported platforms](#️-supported-platforms)
   - [🎨 Themes](#-themes)
   - [▨ Packaging Status](#-packaging-status)
   - [📦 Installation](#-installation)
@@ -73,7 +74,26 @@ Head over to the [issues](https://github.com/Unanimous-Inc/infors/issues)!
 - 🛠️ `infors config path|init|check|edit|show|schema` — find, validate, and see exactly what your config resolves to
 - 💽 Optional on-disk cache for slow collectors (`--no-cache`, `--refresh`, `--cache-dir`) plus `--timing` per-module profiling
 - 🧩 20+ extra modules: swap, local IP, timezone, BIOS, boot mode, virtualization, GPU driver, battery time and more
+- 🖥️ Runs on Linux, Windows, macOS and FreeBSD — see [Supported platforms](#️-supported-platforms)
 
+
+
+## 🖥️ Supported platforms
+
+| Platform | Modules | Verified in CI |
+| --- | --- | --- |
+| Linux | Full set: distro detection (Arch, Debian/Ubuntu, Fedora/RHEL, Alpine, NixOS, openSUSE, Void, Gentoo and many more), WM/DE, theme, resolution, battery, packages | `ubuntu-latest` |
+| Windows | Full set via the registry and DXGI: edition, build, CPU, GPU, memory, disks, battery, shell | `windows-latest` |
+| macOS (11 Big Sur and newer) | Full set: `sw_vers`-equivalent distro and codename, model identifier, CPU/cores/clock, memory, disks, GPUs, battery via `pmset`, Homebrew and MacPorts counts, Aqua/Quartz, CoreGraphics resolution | `macos-latest` |
+| FreeBSD | Full set: OS/kernel, SMBIOS model, CPU, memory, disks, GPUs via `pciconf`, ACPI battery, `pkg` count | Not run in CI — cross-compiled and linted from Linux against `x86_64-unknown-freebsd`; GitHub hosts no FreeBSD runner |
+| WSL | The Linux build; the `wsl` extra module reports the Windows build behind it | Linux CI leg |
+
+Platform notes:
+
+- No CPU temperature on macOS or FreeBSD — neither exposes it without root.
+- Apple Silicon has no `hw.cpufrequency`, so the CPU clock is shown on Intel Macs only.
+- The macOS `model` line is the model identifier (for example `MacBookPro18,3`).
+- A module that cannot exist on a platform renders `Unknown` / `No Battery found` instead of failing, and every external command is time-boxed so a broken system cannot hang infors.
 
 
 ## 🎨 Themes

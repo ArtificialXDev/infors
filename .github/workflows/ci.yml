@@ -41,9 +41,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The cfg(windows) modules behind 46 winapi references are only linted
-        # and compiled here, so Windows is not redundant with Linux.
-        os: [ubuntu-latest, windows-latest]
+        # The cfg(windows) modules behind 46 winapi references and the
+        # cfg(target_os = "macos") tree are only linted here, so Windows and
+        # macOS are not redundant with Linux.
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -67,9 +68,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # infors has no macOS module tree yet (src/modules/macos is not built),
-        # so macOS is not a supported target. Add it when that lands.
-        os: [ubuntu-latest, windows-latest]
+        # Every supported platform runs its own collector and test code here:
+        # src/modules/linux, src/modules/windows and src/modules/macos are
+        # each compiled and executed on their native runner.
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:

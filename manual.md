@@ -86,8 +86,24 @@
 - Rich ASCII art support with distro detection and custom artwork.
 - Tracks packages, shell, GPU, DE/WM, theme, and more per platform.
 - Commented configuration file shipped in human-readable JSONC format.
-- Works on Linux and Windows with feature-aware fallbacks (macOS in progress).
+- Works on Linux, Windows, macOS and FreeBSD with feature-aware fallbacks (see [Supported platforms](#supported-platforms)).
 - Plays nicely in scripts, status bars, and login shells.
+
+
+---
+
+## Supported platforms
+| Platform | Modules | Verified |
+| --- | --- | --- |
+| Linux | Full set, including distro detection, WM/DE, theme, resolution, battery and package managers | CI (`ubuntu-latest`) |
+| Windows | Full set from the registry and DXGI | CI (`windows-latest`) |
+| macOS 11+ | Full set: distro and codename, model identifier, CPU, memory, disks, GPUs, `pmset` battery, Homebrew and MacPorts | CI (`macos-latest`) |
+| FreeBSD | Full set: OS/kernel, SMBIOS model, CPU, memory, disks, `pciconf` GPUs, ACPI battery, `pkg` | Cross-compiled and linted from Linux; not run in CI |
+| WSL | Linux build; the `wsl` extra module names the Windows build | Linux CI leg |
+
+Collectors return nothing instead of failing when a value is unavailable, so a module that does not exist on a platform shows `Unknown` or is simply blank. External commands used by the macOS and FreeBSD backends are always bounded by a timeout.
+
+Notes: macOS and FreeBSD do not report CPU temperature without root; Apple Silicon does not expose a CPU clock; the macOS model line is the model identifier (`MacBookPro18,3`).
 
 ---
 
