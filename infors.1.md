@@ -14,6 +14,7 @@ infors — a modern, minimal, and the fastest system info tool, written in Rust.
 ```
 infors [OPTIONS]
 infors config <SUBCOMMAND> [OPTIONS]
+infors cache <SUBCOMMAND> [OPTIONS]
 ```
 
 ## DESCRIPTION
@@ -125,6 +126,15 @@ Collectors return nothing rather than failing when a value is unavailable, so a 
 
 Unknown keys and unknown module names are reported on stderr as warnings with a "did you mean" suggestion. They never abort a run, so existing configs keep working.
 
+- `cache stats`  
+  Report, per collector, the number of entries, their bytes, the oldest and newest age, the configured TTL, and the state — `live`, `expired`, `corrupt`, `stale-schema` or `unknown` — followed by a one-line total and the size cap's eviction counter. Corrupt, truncated and older-schema files are counted as reclaimable, never as live. The output is plain text with no color.
+- `cache clear [--all] [--collector <NAME>]... [--yes]`  
+  Delete the named collectors' entries, or every entry with `--all`. With neither flag it prints what it would remove and removes nothing; `--yes` on its own clears everything. A missing cache directory is reported as empty, not as an error.
+- `cache prune`  
+  Delete entries that are expired, corrupt, older-schema, or belong to a collector that is no longer cached, and report the bytes reclaimed. Safe to run while `infors` is running.
+
+Nothing outside the resolved cache directory is ever modified, and a failed delete never changes the exit code.
+
 ## CONFIGURATION
 infors uses a single JSONC file for configuration, typically located at:
 ```
@@ -197,7 +207,7 @@ Note that the Linux build links `libX11` and `libXrandr`; both must be present t
 ## FILE
 - `~/.config/infors/config.jsonc`
 - `~/.config/infors/themes/*.jsonc` (user themes)
-- `~/.cache/infors/` (cache; delete it to clear, or honor `cache.dir` / `--cache-dir`)
+- `~/.cache/infors/` (cache; `infors cache clear --all` empties it, or honor `cache.dir` / `--cache-dir`)
 
 ## WIKI
 Please report bugs or feature requests at:  

@@ -14,6 +14,8 @@ pub enum Surface {
     Root,
     /// An option that only applies under `infors config`.
     Config,
+    /// An option that only applies under `infors cache`.
+    Cache,
 }
 
 /// One flag accepted by the parser.
@@ -86,6 +88,12 @@ const fn config_option(mut option: CliOption) -> CliOption {
     option
 }
 
+const fn cache_option(mut option: CliOption) -> CliOption {
+    option.surface = Surface::Cache;
+    option.hidden = true;
+    option
+}
+
 /// Every flag the parser accepts.
 ///
 /// The declaration order is the order the flat bash/zsh word lists and the fish
@@ -139,6 +147,16 @@ pub const OPTIONS: &[CliOption] = &[
     opt("--no-cache", "Disable the on-disk cache for this run"),
     opt("--refresh", "Ignore cached values and rewrite the cache"),
     valued("--cache-dir", "<path>", "Override the cache directory"),
+    cache_option(valued(
+        "--collector",
+        "<name>",
+        "Delete this collector's entry (repeatable)",
+    )),
+    cache_option(opt("--all", "Delete every cached entry")),
+    with_short(
+        cache_option(opt("--yes", "Delete everything without a target")),
+        "y",
+    ),
     with_aliases(
         opt("--no-color", "Disable ANSI colors in the output"),
         &["--plain"],
@@ -460,10 +478,11 @@ mod tests {
         );
 
         for option in OPTIONS {
-            if option.surface == Surface::Config {
+            if matches!(option.surface, Surface::Config | Surface::Cache) {
                 assert!(
                     option.hidden,
-                    "config options must stay out of the root --help"
+                    "{} belongs to a subcommand and must stay out of the root --help",
+                    option.long
                 );
             }
         }
@@ -562,6 +581,18 @@ mod tests {
     }
 
     #[test]
+    fn cache_options_are_handled_by_the_cache_command() {
+        let cache_cli = include_str!("../cache/cli.rs");
+        let parsed = flag_tokens(cache_cli);
+        for name in surface_names(Surface::Cache) {
+            assert!(
+                parsed.contains(&name),
+                "`{name}` is offered for `infors cache` but never parsed there"
+            );
+        }
+    }
+
+    #[test]
     fn config_options_are_handled_by_the_config_command() {
         let config_cli = include_str!("../config/cli.rs");
         let parsed = flag_tokens(config_cli);
@@ -581,5 +612,8 @@ mod tests {
 
         let config = surface_names(Surface::Config);
         assert_eq!(config, vec!["--shell", "--force"]);
+
+        let cache = surface_names(Surface::Cache);
+        assert_eq!(cache, vec!["--collector", "--all", "--yes"]);
     }
 }

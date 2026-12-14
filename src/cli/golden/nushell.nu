@@ -1,7 +1,8 @@
 # nushell completion for infors
 module completions {
-    def "nu-complete infors commands" [] { [ 'config' ] }
+    def "nu-complete infors commands" [] { [ 'config' 'cache' ] }
     def "nu-complete infors actions" [] { [ 'path' 'init' 'check' 'edit' 'show' 'schema' ] }
+    def "nu-complete infors cache-actions" [] { [ 'stats' 'clear' 'prune' ] }
     def "nu-complete infors modules" [] { [ 'titles' 'os' 'distro' 'model' 'kernel' 'os_age' 'uptime' 'packages' 'shell' 'wm' 'de' 'cpu' 'gpu' 'memory' 'disk' 'resolution' 'theme' 'battery' 'song' 'colors' 'swap' 'icons' 'cursor' 'wm_theme' 'local_ip' 'terminal' 'locale' 'timezone' 'board' 'bios' 'boot_mode' 'virtualization' 'gpu_driver' 'battery_time' 'dark_mode' 'load' 'users' 'init' 'display_server' 'wsl' 'font' ] }
     def "nu-complete infors themes" [] { [ 'default' 'catppuccin-mocha' 'catppuccin-latte' 'gruvbox-dark' 'nord' 'tokyo-night' 'dracula' 'solarized-dark' 'monochrome' ] }
     def "nu-complete infors shells" [] { [ 'bash' 'zsh' 'fish' 'powershell' 'nushell' 'elvish' ] }
@@ -102,6 +103,30 @@ module completions {
     ]
 
     export extern "infors config schema" [
+        --config: string                # Load configuration from a custom file
+        --no-config                     # Ignore config files and use built-in defaults
+    ]
+
+    export extern "infors cache" [
+        action?: string@"nu-complete infors cache-actions" # Inspect and clear the collector cache
+        --config: string                # Load configuration from a custom file
+        --no-config                     # Ignore config files and use built-in defaults
+    ]
+
+    export extern "infors cache stats" [
+        --config: string                # Load configuration from a custom file
+        --no-config                     # Ignore config files and use built-in defaults
+    ]
+
+    export extern "infors cache clear" [
+        --config: string                # Load configuration from a custom file
+        --no-config                     # Ignore config files and use built-in defaults
+        --collector: string             # Delete this collector's entry (repeatable)
+        --all                           # Delete every cached entry
+        --yes(-y)                       # Delete everything without a target
+    ]
+
+    export extern "infors cache prune" [
         --config: string                # Load configuration from a custom file
         --no-config                     # Ignore config files and use built-in defaults
     ]

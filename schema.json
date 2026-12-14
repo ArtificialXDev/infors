@@ -73,6 +73,12 @@
         "dir": {
           "type": "string",
           "description": "Cache directory override. Empty uses the platform cache directory."
+        },
+        "max_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 1048576,
+          "description": "Size cap for the whole cache directory in bytes. A write that would exceed it reclaims expired entries first, then evicts the oldest; 0 stops the cache from writing."
         }
       },
       "additionalProperties": false

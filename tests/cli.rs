@@ -720,3 +720,204 @@ fn unknown_argument_is_a_usage_error() {
     assert_failure(&output);
     assert!(stdout(&output).contains("Unknown argument"));
 }
+
+/// A cache directory inside the sandbox, so nothing here reads or writes the
+/// developer's real cache.
+fn sandbox_cache(sandbox: &Sandbox) -> (PathBuf, String) {
+    let path = sandbox.root().join("collector-cache");
+    std::fs::create_dir_all(&path).expect("cache dir");
+    let text = path.to_str().expect("utf-8 path").to_string();
+    (path, text)
+}
+
+fn cache_entry(collector: &str, created_unix: u64) -> String {
+    format!(
+        r#"{{"schema":1,"collector":"{collector}","variant":"","created_unix":{created_unix},"payload":"1"}}"#
+    )
+}
+
+fn now_unix() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("clock after epoch")
+        .as_secs()
+}
+
+#[test]
+fn cache_stats_reports_an_empty_cache_then_a_populated_one() {
+    let sandbox = Sandbox::new("cache-stats");
+    let (cache, cache_dir) = sandbox_cache(&sandbox);
+
+    let empty = sandbox.run(&["cache", "stats", "--cache-dir", cache_dir.as_str()]);
+    assert_success(&empty);
+    let text = stdout(&empty);
+    assert!(
+        text.contains("total: 0 entries, 0B (0 reclaimable)"),
+        "{text}"
+    );
+    assert!(text.contains("collector"), "{text}");
+    assert!(
+        !text.contains('\u{1b}'),
+        "cache output stays plain when piped"
+    );
+
+    // A real run populates the cache the same way a user's run does.
+    assert_success(&sandbox.run(&["--no-config", "--cache-dir", cache_dir.as_str(), "--json"]));
+
+    let populated = sandbox.run(&["cache", "stats", "--cache-dir", cache_dir.as_str()]);
+    assert_success(&populated);
+    let text = stdout(&populated);
+    assert!(text.contains("cache dir: "), "{text}");
+    assert!(text.contains("enabled: true"), "{text}");
+    assert!(
+        text.lines()
+            .last()
+            .unwrap_or_default()
+            .starts_with("total: "),
+        "the total must be the last line:\n{text}"
+    );
+    assert!(cache.exists());
+}
+
+#[test]
+fn cache_clear_refuses_without_a_target_then_honors_all() {
+    let sandbox = Sandbox::new("cache-clear");
+    let (cache, cache_dir) = sandbox_cache(&sandbox);
+    let entry = cache.join("packages.json");
+    std::fs::write(&entry, cache_entry("packages", 1)).expect("write entry");
+
+    let refused = sandbox.run(&["cache", "clear", "--cache-dir", cache_dir.as_str()]);
+    assert_failure(&refused);
+    let text = stdout(&refused);
+    assert!(text.contains("would remove: 1 entry"), "{text}");
+    assert!(text.contains("--all"), "{text}");
+    assert!(entry.exists(), "a refusal must not delete anything");
+
+    let cleared = sandbox.run(&["cache", "clear", "--all", "--cache-dir", cache_dir.as_str()]);
+    assert_success(&cleared);
+    assert!(
+        stdout(&cleared).contains("cleared: 1 entry"),
+        "{}",
+        stdout(&cleared)
+    );
+    assert!(!entry.exists());
+}
+
+#[test]
+fn cache_prune_reclaims_expired_and_corrupt_entries() {
+    let sandbox = Sandbox::new("cache-prune");
+    let (cache, cache_dir) = sandbox_cache(&sandbox);
+    let fresh = cache.join("packages.json");
+    let expired = cache.join("wm.json");
+    let corrupt = cache.join("theme.json");
+    std::fs::write(&fresh, cache_entry("packages", now_unix())).expect("fresh entry");
+    std::fs::write(&expired, cache_entry("wm", 1)).expect("expired entry");
+    std::fs::write(&corrupt, "{ truncated").expect("corrupt entry");
+
+    let output = sandbox.run(&["cache", "prune", "--cache-dir", cache_dir.as_str()]);
+    assert_success(&output);
+    let text = stdout(&output);
+    assert!(text.contains("pruned: 2 entries"), "{text}");
+    assert!(text.contains("kept: 1 entry"), "{text}");
+    assert!(fresh.exists(), "a live entry survives pruning");
+    assert!(!expired.exists());
+    assert!(!corrupt.exists());
+}
+
+#[test]
+fn cache_subcommand_help_and_usage_errors() {
+    let sandbox = Sandbox::new("cache-help");
+    let help = sandbox.run(&["cache", "--help"]);
+    assert_success(&help);
+    assert!(stdout(&help).contains("infors cache"));
+
+    let unknown = sandbox.run(&["cache", "statz"]);
+    assert_failure(&unknown);
+    assert!(
+        stdout(&unknown).contains("did you mean `stats`"),
+        "{}",
+        stdout(&unknown)
+    );
+
+    let (_, cache_dir) = sandbox_cache(&sandbox);
+    let outside = sandbox.root().join("outside.json");
+    std::fs::write(&outside, cache_entry("packages", 1)).expect("outside entry");
+    let escape = sandbox.run(&[
+        "cache",
+        "clear",
+        "--cache-dir",
+        cache_dir.as_str(),
+        "--collector",
+        "../outside",
+    ]);
+    assert_failure(&escape);
+    assert!(
+        outside.exists(),
+        "a collector name can never escape the cache dir"
+    );
+}
+
+/// `--no-cache` must bypass a populated cache completely: no value is served
+/// and nothing is rewritten, even right after a management command touched it.
+#[test]
+fn no_cache_bypasses_a_populated_cache() {
+    let sandbox = Sandbox::new("cache-bypass");
+    let (cache, cache_dir) = sandbox_cache(&sandbox);
+    let entry = cache.join("packages.json");
+    std::fs::write(
+        &entry,
+        r#"{"schema":1,"collector":"packages","variant":"tiny","created_unix":4102444800,"payload":"cached-from-disk"}"#,
+    )
+    .expect("write entry");
+    let before = std::fs::read(&entry).expect("read entry");
+
+    let timed = sandbox.run(&[
+        "--no-config",
+        "--no-cache",
+        "--timing",
+        "--modules",
+        "packages",
+        "--cache-dir",
+        cache_dir.as_str(),
+    ]);
+    assert_success(&timed);
+    let table = timing_table(&stderr(&timed));
+    assert_eq!(
+        table.get("packages"),
+        Some(&false),
+        "--no-cache must never read the cache:\n{}",
+        stderr(&timed)
+    );
+
+    let output = sandbox.run(&[
+        "--no-config",
+        "--no-cache",
+        "--json",
+        "--cache-dir",
+        cache_dir.as_str(),
+    ]);
+    assert_success(&output);
+    assert!(
+        !stdout(&output).contains("cached-from-disk"),
+        "--no-cache leaked a cached payload into --json"
+    );
+    assert_eq!(
+        std::fs::read(&entry).expect("read entry"),
+        before,
+        "--no-cache must not rewrite the entry"
+    );
+    let names: Vec<String> = std::fs::read_dir(&cache)
+        .expect("read cache dir")
+        .map(|item| {
+            item.expect("dir entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert_eq!(
+        names,
+        vec!["packages.json".to_string()],
+        "no new cache files"
+    );
+}

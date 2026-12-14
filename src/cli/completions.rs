@@ -6,6 +6,7 @@
 //! themes, bundled shells and the `config` actions.
 
 use super::{CliOption, Surface, lookup, names, surface_names};
+use crate::cache::cli::{ACTIONS as CACHE_ACTIONS, subcommand_names as cache_subcommands};
 use crate::config::cli::{ACTIONS, subcommand_names};
 
 /// Shells `--completions` understands, in documentation order.
@@ -13,6 +14,9 @@ pub const SHELLS: &[&str] = &["bash", "zsh", "fish", "powershell", "nushell", "e
 
 /// How the `config` keyword is described wherever it is offered.
 const CONFIG_SUMMARY: &str = "Manage config.jsonc";
+
+/// How the `cache` keyword is described wherever it is offered.
+const CACHE_SUMMARY: &str = "Inspect and clear the collector cache";
 
 /// Options every `infors config <action>` accepts.
 const CONFIG_SHARED: &[&str] = &["--config", "--no-config"];
@@ -49,6 +53,9 @@ fn flat_words() -> String {
     words.push("config".to_string());
     words.extend(subcommand_names().into_iter().map(str::to_string));
     words.extend(surface_names(Surface::Config));
+    words.push("cache".to_string());
+    words.extend(cache_subcommands().into_iter().map(str::to_string));
+    words.extend(surface_names(Surface::Cache));
     words.join(" ")
 }
 
@@ -111,6 +118,44 @@ fn fish() -> String {
         }
     }
 
+    for option in super::OPTIONS
+        .iter()
+        .filter(|option| option.surface == Surface::Cache)
+    {
+        for name in names(option) {
+            out.push_str(&format!("complete -c infors -l {}\n", &name[2..]));
+        }
+    }
+
+    out.push_str(&format!(
+        "complete -c infors -n \"__fish_use_subcommand\" -a cache -d \"{}\"\n",
+        fish_description(CACHE_SUMMARY)
+    ));
+
+    for action in CACHE_ACTIONS {
+        out.push_str(&format!(
+            "complete -c infors -n \"__fish_seen_subcommand_from cache\" -a {} -d \"{}\"\n",
+            action.name,
+            fish_description(action.summary)
+        ));
+    }
+
+    for action in CACHE_ACTIONS {
+        for name in action.options {
+            let option = lookup(name).expect("the action table only names known options");
+            let short = option
+                .short
+                .map(|short| format!(" -s {short}"))
+                .unwrap_or_default();
+            out.push_str(&format!(
+                "complete -c infors -n \"__fish_seen_subcommand_from {}\" -l {}{short} -d \"{}\"\n",
+                action.name,
+                &option.long[2..],
+                fish_description(option.summary)
+            ));
+        }
+    }
+
     out
 }
 
@@ -140,6 +185,10 @@ fn config_option_names() -> Vec<String> {
         .chain(CONFIG_ACTION_OPTIONS.iter())
         .map(|name| name.to_string())
         .collect()
+}
+
+fn cache_option_names() -> Vec<String> {
+    surface_names(Surface::Cache)
 }
 
 /// Powershell single-quoted literal; a doubled quote is the only escape.
@@ -196,6 +245,14 @@ fn powershell() -> String {
         let option = lookup(&name).expect("config names resolve");
         push_description(&mut out, &name, option.summary);
     }
+    push_description(&mut out, "cache", CACHE_SUMMARY);
+    for action in CACHE_ACTIONS {
+        push_description(&mut out, action.name, action.summary);
+    }
+    for name in cache_option_names() {
+        let option = lookup(&name).expect("cache names resolve");
+        push_description(&mut out, &name, option.summary);
+    }
     out.push_str("    }\n\n");
 
     out.push_str(&ps_array("moduleNames", &module_names()));
@@ -203,9 +260,12 @@ fn powershell() -> String {
     out.push_str(&ps_array("shellNames", &shell_names()));
     out.push_str(&ps_array("configActions", &subcommand_names()));
     out.push_str(&ps_array("configOptions", &config_option_names()));
+    out.push_str(&ps_array("cacheActions", &cache_subcommands()));
+    out.push_str(&ps_array("cacheOptions", &cache_option_names()));
 
     let mut roots = surface_names(Surface::Root);
     roots.push("config".to_string());
+    roots.push("cache".to_string());
     out.push_str(&ps_array("rootCandidates", &roots));
 
     out.push_str(concat!(
@@ -218,8 +278,11 @@ fn powershell() -> String {
         "        '--theme' { $themeNames; break }\n",
         "        '--completions' { $shellNames; break }\n",
         "        'config' { $configActions; break }\n",
+        "        'cache' { $cacheActions; break }\n",
         "        default {\n",
-        "            if ($words -contains 'config') { $configOptions } else { $rootCandidates }\n",
+        "            if ($words -contains 'config') { $configOptions }\n",
+        "            elseif ($words -contains 'cache') { $cacheOptions }\n",
+        "            else { $rootCandidates }\n",
         "        }\n",
         "    }\n\n",
         "    foreach ($candidate in $candidates) {\n",
@@ -250,8 +313,9 @@ fn ps_array(name: &str, values: &[impl AsRef<str>]) -> String {
 fn nushell() -> String {
     let mut out = String::from("# nushell completion for infors\nmodule completions {\n");
 
-    out.push_str(&nu_completer("commands", &["config"]));
+    out.push_str(&nu_completer("commands", &["config", "cache"]));
     out.push_str(&nu_completer("actions", &subcommand_names()));
+    out.push_str(&nu_completer("cache-actions", &cache_subcommands()));
     out.push_str(&nu_completer("modules", &module_names()));
     out.push_str(&nu_completer("themes", &theme_names()));
     out.push_str(&nu_completer("shells", &shell_names()));
@@ -287,6 +351,32 @@ fn nushell() -> String {
         ));
         for name in CONFIG_SHARED {
             out.push_str(&nu_flag_lines(lookup(name).expect("config names resolve")));
+        }
+        for name in action.options {
+            out.push_str(&nu_flag_lines(
+                lookup(name).expect("action options resolve"),
+            ));
+        }
+        out.push_str("    ]\n");
+    }
+
+    out.push_str("\n    export extern \"infors cache\" [\n");
+    out.push_str(&nu_line(
+        "action?: string@\"nu-complete infors cache-actions\"",
+        CACHE_SUMMARY,
+    ));
+    for name in CONFIG_SHARED {
+        out.push_str(&nu_flag_lines(lookup(name).expect("cache names resolve")));
+    }
+    out.push_str("    ]\n");
+
+    for action in CACHE_ACTIONS {
+        out.push_str(&format!(
+            "\n    export extern \"infors cache {}\" [\n",
+            action.name
+        ));
+        for name in CONFIG_SHARED {
+            out.push_str(&nu_flag_lines(lookup(name).expect("cache names resolve")));
         }
         for name in action.options {
             out.push_str(&nu_flag_lines(
@@ -352,16 +442,21 @@ fn elvish() -> String {
     options.push("config".to_string());
     options.extend(subcommand_names().into_iter().map(str::to_string));
     options.extend(surface_names(Surface::Config));
+    options.push("cache".to_string());
+    options.extend(cache_subcommands().into_iter().map(str::to_string));
+    options.extend(surface_names(Surface::Cache));
 
     out.push_str(&elvish_list("infors-options", &options));
     out.push_str(&elvish_list("infors-modules", &module_names()));
     out.push_str(&elvish_list("infors-themes", &theme_names()));
     out.push_str(&elvish_list("infors-shells", &shell_names()));
     out.push_str(&elvish_list("infors-actions", &subcommand_names()));
+    out.push_str(&elvish_list("infors-cache-actions", &cache_subcommands()));
     out.push_str(&elvish_list(
         "infors-config-options",
         &config_option_names(),
     ));
+    out.push_str(&elvish_list("infors-cache-options", &cache_option_names()));
 
     out.push_str(&elvish_list(
         "infors-value-flags",
