@@ -1251,7 +1251,7 @@ mod tests {
             users
                 .warnings()
                 .iter()
-                .any(|warning| warning.contains("unknown field \"lable\" (ignored)")),
+                .any(|warning| warning.contains("unknown field \"palette.lable\" (ignored)")),
             "{:?}",
             users.warnings()
         );
