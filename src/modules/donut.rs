@@ -57,7 +57,7 @@ struct Logo {
 
 impl Logo {
     fn new(text: &str) -> Self {
-        let cleaned = strip_color_placeholders(&strip_ansi(text));
+        let cleaned = strip_color_placeholders(&crate::ansi::strip(text));
         let mut rows: Vec<Vec<char>> = cleaned
             .lines()
             .map(|line| {
@@ -104,51 +104,6 @@ impl Logo {
         let ch = row[col_index];
         if ch.is_whitespace() { None } else { Some(ch) }
     }
-}
-
-/// Removes ANSI escape sequences (CSI, OSC and two-byte escapes) from text.
-fn strip_ansi(input: &str) -> String {
-    let mut output = String::with_capacity(input.len());
-    let mut chars = input.chars().peekable();
-
-    while let Some(ch) = chars.next() {
-        if ch != '\x1b' {
-            output.push(ch);
-            continue;
-        }
-
-        match chars.peek().copied() {
-            // CSI: ESC [ ... final byte in @..~
-            Some('[') => {
-                chars.next();
-                for next in chars.by_ref() {
-                    if ('@'..='~').contains(&next) {
-                        break;
-                    }
-                }
-            }
-            // OSC: ESC ] ... terminated by BEL or ESC \
-            Some(']') => {
-                chars.next();
-                while let Some(next) = chars.next() {
-                    if next == '\x07' {
-                        break;
-                    }
-                    if next == '\x1b' && chars.peek() == Some(&'\\') {
-                        chars.next();
-                        break;
-                    }
-                }
-            }
-            // Other two-byte escapes (e.g. ESC ( B).
-            Some(_) => {
-                chars.next();
-            }
-            None => {}
-        }
-    }
-
-    output
 }
 
 /// Removes `${c1}`-style color placeholders from ASCII art.
@@ -414,12 +369,6 @@ fn terminal_size() -> Option<(usize, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn strips_ansi_escapes() {
-        assert_eq!(strip_ansi("\x1b[1;31mred\x1b[0m plain"), "red plain");
-        assert_eq!(strip_ansi("\x1b]0;title\x07text"), "text");
-    }
 
     #[test]
     fn handles_piped_input_with_crlf_and_ansi() {

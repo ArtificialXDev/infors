@@ -1,3 +1,4 @@
+mod ansi;
 mod cache;
 mod cli;
 mod config;
@@ -11,16 +12,11 @@ use modules::{
     helper::{CliOverrides, handle_args},
     utils::colorize_text,
 };
-use once_cell::sync::Lazy;
-use regex::Regex;
 use std::{
     collections::HashSet,
     io::{self, IsTerminal, Read},
 };
 use unicode_width::UnicodeWidthStr;
-
-static ANSI_REGEX: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"\x1b\[[0-9;]*m").expect("valid ANSI regex"));
 
 /// Restores the default `SIGPIPE` behavior so `infors | head` exits quietly
 /// instead of panicking when the reader closes the pipe.
@@ -170,11 +166,7 @@ fn main() {
 
     let no_color = overrides.no_color || std::env::var_os("NO_COLOR").is_some();
     let plain = |text: String| {
-        if no_color {
-            ANSI_REGEX.replace_all(&text, "").to_string()
-        } else {
-            text
-        }
+        if no_color { ansi::strip(&text) } else { text }
     };
 
     let logo = if pipe_input.trim().is_empty() {
@@ -220,8 +212,7 @@ fn print_ascii_and_info(
         .map(|line| format!("{indent}{line}"))
         .collect();
 
-    let visible_width =
-        |line: &str| UnicodeWidthStr::width(ANSI_REGEX.replace_all(line, "").as_ref());
+    let visible_width = |line: &str| UnicodeWidthStr::width(ansi::strip(line).as_str());
 
     let max_ascii_width = ascii_lines
         .iter()
