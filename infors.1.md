@@ -23,6 +23,16 @@ Configuration lives in a single JSON-with-comments file (`config.jsonc`), with i
 
 infors can also accept **piped input** to render as ASCII art. This allows users to display custom text logos via standard input.
 
+
+## SUPPORTED PLATFORMS
+- **Linux** — full module set, including distro detection, window manager and desktop environment, theme, resolution, battery and package managers. Tested in CI on `ubuntu-latest`.
+- **Windows** — full module set from the registry and DXGI. Tested in CI on `windows-latest`.
+- **macOS 11+** — full module set: distro and codename, model identifier, CPU, memory, disks, GPUs, `pmset` battery, Homebrew and MacPorts. Tested in CI on `macos-latest`.
+- **FreeBSD** — full module set: OS and kernel, SMBIOS model, CPU, memory, disks, `pciconf` GPUs, ACPI battery and `pkg`. Cross-compiled and linted from Linux; not executed in CI.
+- **WSL** — runs as the Linux build; the `wsl` extra module reports the Windows build behind it.
+
+Collectors return nothing rather than failing when a value is unavailable, so a module that does not exist on a platform shows `Unknown` or stays blank. External commands in the macOS and FreeBSD backends are always bounded by a timeout. macOS and FreeBSD do not report CPU temperature without root, and Apple Silicon does not expose a CPU clock.
+
 ## OPTIONS
 - `-v`, `--version`  
   Print version information and exit.
