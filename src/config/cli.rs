@@ -13,8 +13,54 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// One `infors config` action: its name, its one-line summary and the options
+/// that only apply to it.
+#[derive(Debug)]
+pub struct ActionInfo {
+    pub name: &'static str,
+    pub summary: &'static str,
+    pub options: &'static [&'static str],
+}
+
+/// Every `config` action, in the order shown by `infors config --help` and by
+/// the shell completions.
+pub const ACTIONS: &[ActionInfo] = &[
+    ActionInfo {
+        name: "path",
+        summary: "Print the active config path",
+        options: &["--shell"],
+    },
+    ActionInfo {
+        name: "init",
+        summary: "Write the default config if missing",
+        options: &["--force"],
+    },
+    ActionInfo {
+        name: "check",
+        summary: "Validate the config and report errors",
+        options: &[],
+    },
+    ActionInfo {
+        name: "edit",
+        summary: "Open the config in $VISUAL/$EDITOR",
+        options: &[],
+    },
+    ActionInfo {
+        name: "show",
+        summary: "Print the effective merged config",
+        options: &[],
+    },
+    ActionInfo {
+        name: "schema",
+        summary: "Print the bundled JSON Schema",
+        options: &[],
+    },
+];
+
 /// Every subcommand name, in the order shown by `infors config --help`.
-pub const SUBCOMMANDS: &[&str] = &["path", "init", "check", "edit", "show", "schema"];
+pub fn subcommand_names() -> Vec<&'static str> {
+    ACTIONS.iter().map(|action| action.name).collect()
+}
 
 /// One of the actions under `infors config`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,13 +139,14 @@ pub fn parse(
         return Ok(None);
     }
 
+    let names = subcommand_names();
     let action = Action::parse(first).ok_or_else(|| {
-        let hint = diagnostics::suggest(first, SUBCOMMANDS)
+        let hint = diagnostics::suggest(first, &names)
             .map(|suggestion| format!(" (did you mean `{suggestion}`?)"))
             .unwrap_or_default();
         format!(
             "unknown subcommand `{first}`{hint} — expected one of: {}",
-            SUBCOMMANDS.join(", ")
+            names.join(", ")
         )
     })?;
 
@@ -517,7 +564,7 @@ mod tests {
 
     #[test]
     fn parses_every_subcommand() {
-        for name in SUBCOMMANDS {
+        for name in &subcommand_names() {
             let parsed = parse(&args(&[name]), None, false)
                 .expect("parse succeeds")
                 .expect("action present");
@@ -639,7 +686,7 @@ mod tests {
 
     #[test]
     fn help_after_an_action_shows_the_help() {
-        for name in SUBCOMMANDS {
+        for name in &subcommand_names() {
             assert!(
                 parse(&args(&[name, "--help"]), None, false)
                     .expect("help is not an error")

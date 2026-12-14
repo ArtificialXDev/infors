@@ -164,7 +164,18 @@ If prebuilt archives are provided on the releases page:
 
 ### Shell Completions
 
-infors does not ship completions by default. You can still leverage your shell's history or aliasing to streamline usage:
+`infors --completions <SHELL>` prints a completion script for `bash`, `zsh`, `fish`, `powershell`, `nushell` and `elvish`. Each script covers every flag, both halves of every boolean toggle, the module names and the six `config` actions; the flag list is generated from the same table as `infors --help`, so the two cannot drift apart.
+
+| Shell | Install |
+| --- | --- |
+| bash | `infors --completions bash > ~/.local/share/bash-completion/completions/infors` |
+| zsh | `infors --completions zsh > "${fpath[1]}/_infors"` |
+| fish | `infors --completions fish > ~/.config/fish/completions/infors.fish` |
+| powershell | add `infors --completions powershell \| Out-String \| Invoke-Expression` to `$PROFILE` |
+| nushell | `infors --completions nushell | save -f ~/.config/nushell/completions/infors.nu`, then `source` that file from `config.nu` |
+| elvish | `infors --completions elvish >> ~/.config/elvish/rc.elv` |
+
+Re-run the matching command after upgrading infors so new flags show up. You can still shorten the command with aliases:
 - Add `alias lf='infors'` to your shell rc file.
 - Combine with other tools, for example `alias lff='infors --list-options | fzf'`.
 
@@ -353,7 +364,7 @@ Validation is deliberately forgiving: unknown keys and unknown module names are 
 ⚠️ Config: unknown module "cupp" in modules[1] (did you mean "cpu"?)
 ```
 
-`config check` exits `0` when the file parses (warnings included) and `1` when it does not. `infors config --help` lists every subcommand, and the shell completions from `--completions bash|zsh|fish` complete them.
+`config check` exits `0` when the file parses (warnings included) and `1` when it does not. `infors config --help` lists every subcommand, and every script from `--completions <shell>` completes them.
 
 ---
 
@@ -567,7 +578,7 @@ Combine with other tools:
   - `infors --no-cache` — Disable the on-disk cache for this run.
   - `infors --refresh` — Ignore cached values and rewrite them.
   - `infors --cache-dir <path>` — Use a custom cache directory.
-  - `infors --completions bash|zsh|fish` — Print shell completions.
+  - `infors --completions <shell>` — Print completions for bash, zsh, fish, powershell, nushell or elvish.
   - `infors --no-color | --plain` — Disable ANSI colors (also honors `NO_COLOR`).
 
 - **ASCII & formatting overrides**

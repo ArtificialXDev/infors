@@ -1,0 +1,601 @@
+//! Shell completion scripts, all generated from [`crate::cli::OPTIONS`].
+//!
+//! bash, zsh and fish keep the flat word lists they have always emitted, so the
+//! scripts already installed by users keep working byte for byte. The richer
+//! generators (powershell, nushell, elvish) additionally complete module names,
+//! themes, bundled shells and the `config` actions.
+
+use super::{CliOption, Surface, lookup, names, surface_names};
+use crate::config::cli::{ACTIONS, subcommand_names};
+
+/// Shells `--completions` understands, in documentation order.
+pub const SHELLS: &[&str] = &["bash", "zsh", "fish", "powershell", "nushell", "elvish"];
+
+/// How the `config` keyword is described wherever it is offered.
+const CONFIG_SUMMARY: &str = "Manage config.jsonc";
+
+/// Options every `infors config <action>` accepts.
+const CONFIG_SHARED: &[&str] = &["--config", "--no-config"];
+
+/// Options that only apply to one `config` action.
+const CONFIG_ACTION_OPTIONS: &[&str] = &["--shell", "--force"];
+
+/// Column the nushell generator aligns its `# comments` at.
+const NU_COMMENT_COLUMN: usize = 40;
+
+/// Renders completions for `shell`, or a usage message for unknown shells.
+pub fn render(shell: &str) -> String {
+    match shell.to_ascii_lowercase().as_str() {
+        "bash" => bash(),
+        "zsh" => zsh(),
+        "fish" => fish(),
+        "powershell" | "pwsh" => powershell(),
+        "nushell" => nushell(),
+        "elvish" => elvish(),
+        other => unsupported(other),
+    }
+}
+
+fn unsupported(shell: &str) -> String {
+    format!(
+        "❌ Unsupported shell: {shell}\n⚠️ Supported shells: {}\n",
+        SHELLS.join(", ")
+    )
+}
+
+/// Root flags, then the `config` keyword, its actions and its own options.
+fn flat_words() -> String {
+    let mut words = surface_names(Surface::Root);
+    words.push("config".to_string());
+    words.extend(subcommand_names().into_iter().map(str::to_string));
+    words.extend(surface_names(Surface::Config));
+    words.join(" ")
+}
+
+fn bash() -> String {
+    format!(
+        "# bash completion for infors\ncomplete -W \"{}\" infors\n",
+        flat_words()
+    )
+}
+
+fn zsh() -> String {
+    format!("#compdef infors\n_arguments '*: :({})'\n", flat_words())
+}
+
+fn fish() -> String {
+    let mut out = String::new();
+
+    for option in super::OPTIONS
+        .iter()
+        .filter(|option| option.surface == Surface::Root)
+    {
+        for name in names(option) {
+            out.push_str(&format!("complete -c infors -l {}\n", &name[2..]));
+        }
+    }
+
+    out.push_str(&format!(
+        "complete -c infors -n \"__fish_use_subcommand\" -a config -d \"{CONFIG_SUMMARY}\"\n"
+    ));
+
+    for action in ACTIONS {
+        out.push_str(&format!(
+            "complete -c infors -n \"__fish_seen_subcommand_from config\" -a {} -d \"{}\"\n",
+            action.name, action.summary
+        ));
+    }
+
+    for action in ACTIONS {
+        out.push_str(&format!(
+            "complete -c infors -n \"__fish_seen_subcommand_from {}\" -l config -r -d \"Config file to use\"\n",
+            action.name
+        ));
+    }
+
+    for action in ACTIONS {
+        for name in action.options {
+            let option = lookup(name).expect("the action table only names known options");
+            let short = option
+                .short
+                .map(|short| format!(" -s {short}"))
+                .unwrap_or_default();
+            out.push_str(&format!(
+                "complete -c infors -n \"__fish_seen_subcommand_from {}\" -l {}{short} -d \"{}\"\n",
+                action.name,
+                &option.long[2..],
+                option.summary
+            ));
+        }
+    }
+
+    out
+}
+
+/// Module names offered after `--modules`, `--only` and `--hide`.
+fn module_names() -> Vec<String> {
+    crate::core::module_names()
+        .into_iter()
+        .map(str::to_string)
+        .collect()
+}
+
+/// Theme names offered after `--theme`.
+fn theme_names() -> Vec<String> {
+    crate::modules::theme::names()
+        .into_iter()
+        .map(str::to_string)
+        .collect()
+}
+
+fn shell_names() -> Vec<String> {
+    SHELLS.iter().map(|shell| shell.to_string()).collect()
+}
+
+fn config_option_names() -> Vec<String> {
+    CONFIG_SHARED
+        .iter()
+        .chain(CONFIG_ACTION_OPTIONS.iter())
+        .map(|name| name.to_string())
+        .collect()
+}
+
+/// Powershell single-quoted literal; a doubled quote is the only escape.
+fn ps(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "''"))
+}
+
+/// Nushell and elvish single-quoted literal, where a doubled quote is literal.
+fn quoted(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "''"))
+}
+
+/// Collapses a description onto one line, so it cannot break a comment.
+fn one_line(value: &str) -> String {
+    value.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn powershell() -> String {
+    let mut out = String::from(concat!(
+        "# powershell completion for infors\n",
+        "Register-ArgumentCompleter -Native -CommandName 'infors' -ScriptBlock {\n",
+        "    param($wordToComplete, $commandAst, $cursorPosition)\n\n",
+    ));
+
+    let mut described: Vec<String> = Vec::new();
+    let mut push_description = |out: &mut String, name: &str, summary: &str| {
+        let summary = one_line(summary);
+        if summary.is_empty() || described.iter().any(|seen| seen == name) {
+            return;
+        }
+        described.push(name.to_string());
+        out.push_str(&format!("        {} = {}\n", ps(name), ps(&summary)));
+    };
+
+    out.push_str("    $descriptions = @{\n");
+    for name in surface_names(Surface::Root) {
+        let option = lookup(&name).expect("root names resolve");
+        push_description(&mut out, &name, option.summary);
+    }
+    push_description(&mut out, "config", CONFIG_SUMMARY);
+    for action in ACTIONS {
+        push_description(&mut out, action.name, action.summary);
+    }
+    for name in config_option_names() {
+        let option = lookup(&name).expect("config names resolve");
+        push_description(&mut out, &name, option.summary);
+    }
+    out.push_str("    }\n\n");
+
+    out.push_str(&ps_array("moduleNames", &module_names()));
+    out.push_str(&ps_array("themeNames", &theme_names()));
+    out.push_str(&ps_array("shellNames", &shell_names()));
+    out.push_str(&ps_array("configActions", &subcommand_names()));
+    out.push_str(&ps_array("configOptions", &config_option_names()));
+
+    let mut roots = surface_names(Surface::Root);
+    roots.push("config".to_string());
+    out.push_str(&ps_array("rootCandidates", &roots));
+
+    out.push_str(concat!(
+        "\n    $words = @($commandAst.CommandElements | ForEach-Object { $_.ToString() })\n",
+        "    $previous = ''\n",
+        "    if ($words.Count -ge 1) { $previous = $words[-1] }\n",
+        "    if ($previous -eq $wordToComplete -and $words.Count -ge 2) { $previous = $words[-2] }\n\n",
+        "    $candidates = switch ($previous) {\n",
+        "        { $_ -in '--modules', '--only', '--hide' } { $moduleNames; break }\n",
+        "        '--theme' { $themeNames; break }\n",
+        "        '--completions' { $shellNames; break }\n",
+        "        'config' { $configActions; break }\n",
+        "        default {\n",
+        "            if ($words -contains 'config') { $configOptions } else { $rootCandidates }\n",
+        "        }\n",
+        "    }\n\n",
+        "    foreach ($candidate in $candidates) {\n",
+        "        if ($candidate -like \"$wordToComplete*\") {\n",
+        "            $toolTip = $descriptions[$candidate]\n",
+        "            if ($null -eq $toolTip) { $toolTip = $candidate }\n",
+        "            [System.Management.Automation.CompletionResult]::new($candidate, $candidate, 'ParameterName', $toolTip)\n",
+        "        }\n",
+        "    }\n",
+        "}\n",
+    ));
+
+    out
+}
+
+fn ps_array(name: &str, values: &[impl AsRef<str>]) -> String {
+    let mut out = format!("    ${name} = @(");
+    for (index, value) in values.iter().enumerate() {
+        if index > 0 {
+            out.push_str(", ");
+        }
+        out.push_str(&ps(value.as_ref()));
+    }
+    out.push_str(")\n");
+    out
+}
+
+fn nushell() -> String {
+    let mut out = String::from("# nushell completion for infors\nmodule completions {\n");
+
+    out.push_str(&nu_completer("commands", &["config"]));
+    out.push_str(&nu_completer("actions", &subcommand_names()));
+    out.push_str(&nu_completer("modules", &module_names()));
+    out.push_str(&nu_completer("themes", &theme_names()));
+    out.push_str(&nu_completer("shells", &shell_names()));
+    out.push('\n');
+
+    out.push_str("    export extern infors [\n");
+    for option in super::OPTIONS
+        .iter()
+        .filter(|option| option.surface == Surface::Root)
+    {
+        out.push_str(&nu_flag_lines(option));
+    }
+    out.push_str(&nu_line(
+        "command?: string@\"nu-complete infors commands\"",
+        CONFIG_SUMMARY,
+    ));
+    out.push_str("    ]\n");
+
+    out.push_str("\n    export extern \"infors config\" [\n");
+    out.push_str(&nu_line(
+        "action?: string@\"nu-complete infors actions\"",
+        "Print, validate, edit or show the config",
+    ));
+    for name in CONFIG_SHARED {
+        out.push_str(&nu_flag_lines(lookup(name).expect("config names resolve")));
+    }
+    out.push_str("    ]\n");
+
+    for action in ACTIONS {
+        out.push_str(&format!(
+            "\n    export extern \"infors config {}\" [\n",
+            action.name
+        ));
+        for name in CONFIG_SHARED {
+            out.push_str(&nu_flag_lines(lookup(name).expect("config names resolve")));
+        }
+        for name in action.options {
+            out.push_str(&nu_flag_lines(
+                lookup(name).expect("action options resolve"),
+            ));
+        }
+        out.push_str("    ]\n");
+    }
+
+    out.push_str("}\nexport use completions *\n");
+    out
+}
+
+fn nu_completer(name: &str, values: &[impl AsRef<str>]) -> String {
+    let list = values
+        .iter()
+        .map(|value| quoted(&one_line(value.as_ref())))
+        .collect::<Vec<_>>()
+        .join(" ");
+    format!("    def \"nu-complete infors {name}\" [] {{ [ {list} ] }}\n")
+}
+
+/// One subcommand or flag row, with its `#` comment aligned.
+fn nu_line(spec: &str, summary: &str) -> String {
+    let text = one_line(summary);
+    if text.is_empty() {
+        return format!("        {spec}\n");
+    }
+    let padding = NU_COMMENT_COLUMN.saturating_sub(spec.chars().count() + 8);
+    format!("        {spec}{}# {text}\n", " ".repeat(padding.max(1)))
+}
+
+/// Every spelling of `option`, one row each, for a nushell `extern` block.
+fn nu_flag_lines(option: &'static CliOption) -> String {
+    let mut out = String::new();
+
+    for name in names(option) {
+        let mut spec = name.clone();
+        if name == option.long {
+            if let Some(short) = option.short {
+                spec.push_str(&format!("(-{short})"));
+            }
+            if option.value.is_some() {
+                spec.push_str(": string");
+                spec.push_str(match option.long {
+                    "--modules" | "--only" | "--hide" => "@\"nu-complete infors modules\"",
+                    "--theme" => "@\"nu-complete infors themes\"",
+                    "--completions" => "@\"nu-complete infors shells\"",
+                    _ => "",
+                });
+            }
+        }
+        out.push_str(&nu_line(&spec, option.summary));
+    }
+
+    out
+}
+
+fn elvish() -> String {
+    let mut out = String::from("# elvish completion for infors\n");
+
+    let mut options = surface_names(Surface::Root);
+    options.push("config".to_string());
+    options.extend(subcommand_names().into_iter().map(str::to_string));
+    options.extend(surface_names(Surface::Config));
+
+    out.push_str(&elvish_list("infors-options", &options));
+    out.push_str(&elvish_list("infors-modules", &module_names()));
+    out.push_str(&elvish_list("infors-themes", &theme_names()));
+    out.push_str(&elvish_list("infors-shells", &shell_names()));
+    out.push_str(&elvish_list("infors-actions", &subcommand_names()));
+    out.push_str(&elvish_list(
+        "infors-config-options",
+        &config_option_names(),
+    ));
+
+    out.push_str(&elvish_list(
+        "infors-value-flags",
+        &["--modules", "--only", "--hide"],
+    ));
+    out.push_str(concat!(
+        "\nset edit:completion:arg-completer[infors] = {|@words|\n",
+        "    use str\n",
+        "    var last = $words[-1]\n",
+        "    var previous = ''\n",
+        "    if (> (count $words) 1) { set previous = $words[-2] }\n\n",
+        "    var candidates = $infors-options\n",
+        "    if (has-value $infors-value-flags $previous) {\n",
+        "        set candidates = $infors-modules\n",
+        "    } elif (eq $previous '--theme') {\n",
+        "        set candidates = $infors-themes\n",
+        "    } elif (eq $previous '--completions') {\n",
+        "        set candidates = $infors-shells\n",
+        "    } elif (eq $previous 'config') {\n",
+        "        set candidates = $infors-actions\n",
+        "    } elif (has-value $words 'config') {\n",
+        "        set candidates = $infors-config-options\n",
+        "    }\n\n",
+        "    each {|candidate| if (str:has-prefix $candidate $last) { put $candidate } } $candidates\n",
+        "}\n",
+    ));
+
+    out
+}
+
+fn elvish_list(name: &str, values: &[impl AsRef<str>]) -> String {
+    let mut out = format!("var {name} = [");
+    for (index, value) in values.iter().enumerate() {
+        if index > 0 {
+            out.push(' ');
+        }
+        out.push_str(&quoted(&one_line(value.as_ref())));
+    }
+    out.push_str("]\n");
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cli::{OPTIONS, all_flag_names};
+
+    fn golden(name: &str) -> &'static str {
+        match name {
+            "bash" => include_str!("golden/bash.txt"),
+            "zsh" => include_str!("golden/zsh.txt"),
+            "fish" => include_str!("golden/fish.txt"),
+            "powershell" => include_str!("golden/powershell.ps1"),
+            "nushell" => include_str!("golden/nushell.nu"),
+            "elvish" => include_str!("golden/elvish.elv"),
+            other => panic!("no golden file for {other}"),
+        }
+    }
+
+    /// Golden files are text: a CRLF checkout must not count as a regression.
+    fn normalize(text: &str) -> String {
+        text.replace("\r\n", "\n")
+    }
+
+    /// The module list is platform-dependent (`wsl` is Linux-only), so the
+    /// golden comparison keeps its line but ignores its contents; the module
+    /// names themselves are covered by `rich_shells_offer_module_theme_and_shell_names`.
+    fn mask_module_list(script: &str) -> String {
+        script
+            .lines()
+            .map(|line| {
+                let is_module_list = line.contains("$moduleNames = @(")
+                    || line.contains("def \"nu-complete infors modules\"")
+                    || line.contains("var infors-modules = [");
+                if is_module_list {
+                    "<module list>"
+                } else {
+                    line
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    fn stable(script: &str) -> String {
+        mask_module_list(&normalize(script))
+    }
+
+    #[test]
+    fn every_shell_matches_its_golden_file() {
+        for shell in SHELLS {
+            assert_eq!(
+                stable(&render(shell)),
+                stable(golden(shell)),
+                "{shell} completions drifted from their golden file"
+            );
+        }
+    }
+
+    #[test]
+    fn the_golden_comparison_ignores_the_platform_module_list() {
+        let first_module = crate::core::module_names()[0];
+        for shell in ["powershell", "nushell", "elvish"] {
+            let script = render(shell);
+            let renamed = script.replace(
+                &format!("'{first_module}'"),
+                &format!("'{first_module}_not_a_module'"),
+            );
+            assert_ne!(script, renamed, "{shell} should list {first_module}");
+            assert_eq!(
+                stable(&script),
+                stable(&renamed),
+                "{shell} golden check must ignore the module list"
+            );
+        }
+    }
+
+    #[test]
+    fn every_shell_offers_every_flag() {
+        for shell in SHELLS {
+            let script = render(shell);
+            for flag in all_flag_names() {
+                let present = if *shell == "fish" {
+                    script.contains(&format!("-l {}", flag.trim_start_matches('-')))
+                } else {
+                    script.contains(&flag)
+                };
+                assert!(present, "{shell} completions miss {flag}");
+            }
+        }
+    }
+
+    #[test]
+    fn documented_options_carry_a_summary_and_value_placeholder() {
+        for option in OPTIONS {
+            assert!(!option.long.is_empty());
+            if option.surface == Surface::Root && !option.hidden {
+                assert!(
+                    option.toggle || !option.summary.is_empty(),
+                    "{} is listed in --help without a summary",
+                    option.long
+                );
+            }
+            if option.aliases.iter().any(|alias| !alias.starts_with("--")) {
+                panic!("{} has a malformed alias", option.long);
+            }
+            if let Some(value) = option.value {
+                assert!(
+                    value.starts_with('<') && value.ends_with('>'),
+                    "{} has a malformed value placeholder {value}",
+                    option.long
+                );
+            }
+            assert!(!option.toggle || option.value.is_none());
+        }
+    }
+
+    #[test]
+    fn every_shell_offers_every_config_action() {
+        for shell in SHELLS {
+            let script = render(shell);
+            if matches!(*shell, "fish" | "powershell" | "nushell") {
+                assert!(
+                    script.contains(CONFIG_SUMMARY),
+                    "{shell} misses the config description"
+                );
+            }
+            for action in subcommand_names() {
+                assert!(
+                    script.contains(action),
+                    "{shell} completions miss the `config {action}` action"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn rich_shells_offer_module_theme_and_shell_names() {
+        for shell in ["powershell", "nushell", "elvish"] {
+            let script = render(shell);
+            for module in crate::core::module_names() {
+                assert!(script.contains(module), "{shell} misses module {module}");
+            }
+            for theme in crate::modules::theme::names() {
+                assert!(script.contains(theme), "{shell} misses theme {theme}");
+            }
+            for name in SHELLS {
+                assert!(
+                    script.contains(name),
+                    "{shell} misses the {name} shell name"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_completions_help_text_lists_every_supported_shell() {
+        let option = lookup("--completions").expect("--completions is documented");
+        for shell in SHELLS {
+            assert!(
+                option.summary.contains(shell),
+                "--completions help omits {shell}"
+            );
+        }
+    }
+
+    #[test]
+    fn no_script_leaves_a_placeholder_behind() {
+        for shell in SHELLS {
+            let script = render(shell);
+            for marker in ["TODO", "{name}", "{}", "<shell>", "$__"] {
+                assert!(!script.contains(marker), "{shell} contains {marker}");
+            }
+            for line in script.lines() {
+                assert_eq!(
+                    line.trim_end(),
+                    line,
+                    "{shell} emitted trailing whitespace: {line:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn shell_quoting_survives_hostile_values() {
+        let hostile = "it's a \"trap\"; rm -rf / # end";
+        assert_eq!(ps(hostile), "'it''s a \"trap\"; rm -rf / # end'");
+        assert_eq!(quoted(hostile), "'it''s a \"trap\"; rm -rf / # end'");
+        assert_eq!(one_line("two\nlines\tand  spaces"), "two lines and spaces");
+        assert_eq!(one_line(""), "");
+    }
+
+    #[test]
+    fn pwsh_is_accepted_as_an_alias_for_powershell() {
+        assert_eq!(render("pwsh"), render("powershell"));
+        assert_eq!(render("PowerShell"), render("powershell"));
+    }
+
+    #[test]
+    fn unknown_shells_get_a_usage_message_instead_of_a_script() {
+        let message = render("tcsh");
+        assert!(message.starts_with("❌ Unsupported shell: tcsh"));
+        for shell in SHELLS {
+            assert!(message.contains(shell), "usage list misses {shell}");
+        }
+        assert!(render("POWERSHELL").contains("Register-ArgumentCompleter"));
+    }
+}

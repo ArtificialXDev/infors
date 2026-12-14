@@ -70,7 +70,7 @@ Head over to the [issues](https://github.com/Unanimous-Inc/infors/issues)!
 - 🔌 Single JSONC config: `~/.config/infors/config.jsonc`
 - 🧵 Accepts piped ASCII input — use `fortune | cowsay | infors` for dynamic text logos
 - 🍩 `--donut` easter egg: spin your ASCII logo as a 3D donut in the terminal
-- 🧾 `--json` output, shell completions, and a JSON Schema for editor autocomplete
+- 🧾 `--json` output, shell completions for bash/zsh/fish/powershell/nushell/elvish, and a JSON Schema for editor autocomplete
 - 🛠️ `infors config path|init|check|edit|show|schema` — find, validate, and see exactly what your config resolves to
 - 💽 Optional on-disk cache for slow collectors (`--no-cache`, `--refresh`, `--cache-dir`) plus `--timing` per-module profiling
 - 🧩 20+ extra modules: swap, local IP, timezone, BIOS, boot mode, virtualization, GPU driver, battery time and more
@@ -457,7 +457,7 @@ Unknown keys and unknown module names only warn, so existing configs keep workin
 ⚠️ Config: unknown key "memmory_unit" in flags (did you mean "memory_unit"?)
 ```
 
-All entries are also listed under `infors config --help`, and `infors --completions bash|zsh|fish` completes them.
+All entries are also listed under `infors config --help`, and every script from `infors --completions <shell>` completes them.
 
 ### CLI overrides
 
@@ -466,7 +466,7 @@ Need a temporary tweak for screenshots or testing? infors now mirrors most `flag
 - `--config <path>` loads an alternate JSONC file. `--no-config` ignores files altogether and runs with the built-in defaults.
 - `--json` prints the collected system information as JSON for scripts and status bars.
 - `--no-color` (or `--plain`) disables ANSI colors; the `NO_COLOR` environment variable is honored too.
-- `--modules cpu,memory,disk` composes a layout on the fly, `--list-modules` shows every valid name, and `--completions bash|zsh|fish` prints shell completions.
+- `--modules cpu,memory,disk` composes a layout on the fly, `--list-modules` shows every valid name, and `--completions <shell>` prints completions for bash, zsh, fish, powershell, nushell or elvish.
 - `--disk-path /,/home` limits the disk module to specific mount points.
 - ASCII controls: `--ascii_distro <name>`, `--ascii_colors <list>`, `--custom_ascii_path <file>`, and `--color-blocks <glyph>`.
 - Formatting knobs: `--battery-display`, `--disk-display`, `--disk-subtitle`, `--memory-unit`, `--packages`, `--uptime`, `--os-age`, `--distro-display`, `--cpu-temp-unit`.
