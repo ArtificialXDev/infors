@@ -79,11 +79,11 @@ impl Sandbox {
         path
     }
 
-    /// Writes a user theme where `dirs::config_dir` looks on every platform:
-    /// `$XDG_CONFIG_HOME` on Unix, `%APPDATA%` on Windows.
+    /// Writes a user theme into the sandbox themes directory. `run` points
+    /// `INFORS_THEMES_DIR` there, so the test does not depend on where the
+    /// platform config directory lives.
     fn write_theme(&self, name: &str, contents: &str) {
-        self.write(&format!("config/infors/themes/{name}"), contents);
-        self.write(&format!("appdata/infors/themes/{name}"), contents);
+        self.write(&format!("themes/{name}"), contents);
     }
 
     fn run(&self, args: &[&str]) -> Output {
@@ -95,6 +95,7 @@ impl Sandbox {
             .env("LOCALAPPDATA", self.root.join("localappdata"))
             .env("HOME", self.root.join("home"))
             .env("USERPROFILE", self.root.join("home"))
+            .env("INFORS_THEMES_DIR", self.root.join("themes"))
             .env_remove("NO_COLOR")
             .env_remove("VISUAL")
             .env_remove("EDITOR")

@@ -120,6 +120,9 @@ the `theme` config key:
 | Linux / BSD | `$XDG_CONFIG_HOME/infors/themes` (usually `~/.config/infors/themes`) |
 | Windows | `%APPDATA%\infors\themes` |
 
+Set `INFORS_THEMES_DIR` to scan a different directory instead (handy for portable installs and
+dotfile managers).
+
 Each file holds one palette with the same fields as the bundled themes. The file name without
 `.jsonc` is the theme name unless the file sets `name`. JSONC lets you write `\x1b` for ESC, so
 colors stay readable. `assets/example-theme.jsonc` is a fully commented starting point:

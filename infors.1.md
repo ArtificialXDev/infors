@@ -166,6 +166,7 @@ Precedence, highest first: `--no-theme`, `--theme <NAME>`, the config `theme` ke
 ## ENVIRONMENT
 - **XDG_CONFIG_HOME**: Specifies the base directory for user-specific configuration files. Defaults to `~/.config` if not set.
 - **VISUAL**, **EDITOR**: Editor used by `infors config edit`; `VISUAL` takes precedence.
+- **INFORS_THEMES_DIR**: Directory scanned for user `*.jsonc` theme files. Defaults to `<config>/infors/themes` (`%APPDATA%\infors\themes` on Windows).
 - **XDG_CACHE_HOME**: Base directory for the on-disk collector cache. Defaults to `~/.cache` if not set; the cache lives in its `infors` subdirectory. On Windows it is `%LOCALAPPDATA%\infors\cache`.
 
 ## FILE

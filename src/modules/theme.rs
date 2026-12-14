@@ -285,9 +285,15 @@ const DEFAULT_ROLES: [&str; 8] = [
 /// Shown in diagnostics so a user can see the shape a color must have.
 const ANSI_EXAMPLE: &str = "\\x1b[38;5;110m";
 
-/// The directory scanned for user theme files: `<config>/infors/themes`.
+/// The directory scanned for user theme files.
+///
+/// `INFORS_THEMES_DIR` overrides the platform default, which is
+/// `<config>/infors/themes` (`%APPDATA%\infors\themes` on Windows).
 pub fn user_themes_dir() -> PathBuf {
-    crate::config::config_file("themes")
+    match std::env::var_os("INFORS_THEMES_DIR") {
+        Some(dir) if !dir.is_empty() => PathBuf::from(dir),
+        _ => crate::config::config_file("themes"),
+    }
 }
 
 /// The user themes found on disk, plus the problems met while loading them.
@@ -1447,6 +1453,23 @@ mod tests {
             .map(|line| line.find('█').expect("every row has a swatch"))
             .collect();
         assert_eq!(swatch_columns.len(), 1, "{plain}");
+    }
+
+    #[test]
+    fn themes_dir_can_be_overridden() {
+        let lock = crate::test_utils::EnvLock::acquire(&["INFORS_THEMES_DIR"]);
+        let dir = crate::test_utils::TempDir::new("theme-dir-override");
+        let custom = dir.write("marker.txt", "");
+        let custom = custom.parent().expect("temp dir root");
+
+        lock.set_var("INFORS_THEMES_DIR", custom.to_str().expect("utf-8 path"));
+        assert_eq!(user_themes_dir(), custom);
+
+        lock.set_var("INFORS_THEMES_DIR", "");
+        assert!(
+            user_themes_dir().ends_with("infors/themes")
+                || user_themes_dir().ends_with("infors\\themes")
+        );
     }
 
     #[test]

@@ -660,6 +660,8 @@ like bundled ones:
 | Linux / BSD | `$XDG_CONFIG_HOME/infors/themes` (usually `~/.config/infors/themes`) |
 | Windows | `%APPDATA%\infors\themes` |
 
+`INFORS_THEMES_DIR` replaces that directory for tools and scripts that keep themes elsewhere.
+
 A file holds one palette with the same structure as the bundled themes: an optional `name`
 (defaults to the file name without `.jsonc`), an optional `description`, and a `palette` object
 with the eight role colors plus eight `ascii` slots. Colors are raw ANSI escapes; JSONC accepts
