@@ -176,6 +176,26 @@ jobs:
           fi
           echo "$(git log -1 --format='%h %s' "$commit") (tag ${TAG}) is on main"
 
+      # The release body is the curated CHANGELOG.md section, so a version with
+      # no section must fail here rather than ship notes with nothing in them.
+      - name: The changelog must document this version
+        env:
+          MODE: ${{ steps.resolve.outputs.mode }}
+          VERSION: ${{ steps.resolve.outputs.version }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "$MODE" = "build-only" ]; then
+            changelog=CHANGELOG.md
+            where="the checked-out ref"
+          else
+            changelog=$(mktemp)
+            git show "refs/tags/${TAG}:CHANGELOG.md" > "$changelog"
+            where="tag ${TAG}"
+          fi
+          .github/scripts/changelog-section.sh "$changelog" "$VERSION" > /dev/null
+          echo "${where} has a curated '## [${VERSION}]' section"
+
       - name: Version must not already be on crates.io
         id: crate
         env:
@@ -389,6 +409,10 @@ jobs:
           sha256sum --check --strict SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      # The body is the human-written CHANGELOG.md section for this version, then
+      # the download table and checksums. Nothing is generated from commit
+      # subjects, and the release is created with GitHub's own notes turned off,
+      # so the page shows exactly what was curated.
       - name: Generate release notes
         env:
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
@@ -397,8 +421,11 @@ jobs:
           notes=dist/RELEASE-NOTES.md
           dl="${REPO_URL}/releases/download/${TAG}"
 
+          curated=$(mktemp)
+          .github/scripts/changelog-section.sh CHANGELOG.md "$VERSION" > "$curated"
+          cp "$curated" "$notes"
+
           {
-            echo "# infors ${VERSION}"
             echo ""
             echo "## Downloads"
             echo ""
@@ -419,27 +446,18 @@ jobs:
             echo '```'
             cat dist/SHA256SUMS.txt
             echo '```'
-          } > "$notes"
+          } >> "$notes"
           cat "$notes"
 
-      - name: Generate CHANGELOG.md
+      # The file attached to the release is the one a human maintains, not a
+      # git-log digest that would disagree with the notes above it.
+      - name: Attach the curated CHANGELOG.md
         run: |
           set -euo pipefail
-          {
-            echo "## Changes in ${VERSION}"
-            echo ""
-            # The released commit is checked out, so look for the previous tag from its parent.
-            prev=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
-            if [ -n "$prev" ]; then
-              echo "Since \`${prev}\`:"
-              echo ""
-              git log --pretty=format:"- %s (%h)" "${prev}..HEAD"
-            else
-              git log --pretty=format:"- %s (%h)"
-            fi
-            echo ""
-          } > dist/CHANGELOG.md
-          cat dist/CHANGELOG.md
+          curated=dist/CHANGELOG.md
+          cp CHANGELOG.md "$curated"
+          .github/scripts/changelog-section.sh "$curated" "$VERSION" > /dev/null
+          wc -l "$curated"
 
       - name: Upload artifacts (all modes)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -456,7 +474,7 @@ jobs:
           tag_name: ${{ needs.preflight.outputs.tag }}
           name: ${{ needs.preflight.outputs.tag }}
           body_path: dist/RELEASE-NOTES.md
-          generate_release_notes: true
+          generate_release_notes: false
           fail_on_unmatched_files: true
           files: dist/*
         env:
