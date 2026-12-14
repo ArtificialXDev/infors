@@ -2,7 +2,7 @@
 title: infors
 section: 1
 header: Manual
-footer: infors 2.0.0
+footer: infors 2.1.0
 ---
 
 # infors — User Commands

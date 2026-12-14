@@ -4,10 +4,36 @@ All notable changes to infors are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [2.1.0] - 2026-12-14
+
+Nine bundled color themes plus your own, a first-class `config` toolkit, and an opt-in collector
+cache with `--timing`, on top of much wider coverage: 50 distributions detected from os-release, a
+rewritten package counter, and new macOS and FreeBSD backends.
 
 ### Added
 
+- Bundled color themes: `default`, `catppuccin-mocha`, `catppuccin-latte`, `gruvbox-dark`, `nord`,
+  `tokyo-night`, `dracula`, `solarized-dark`, and `monochrome`. Select one with `--theme <name>` or
+  the top-level `theme` config key; `--list-themes` previews them and `--no-theme` forces the default.
+  Themes recolor labels, values, and the ASCII palette, while an explicit `ascii_colors` value still wins.
+- User-defined themes: every `*.jsonc` file in `$XDG_CONFIG_HOME/infors/themes`
+  (`%APPDATA%\infors\themes` on Windows, or any directory named by `INFORS_THEMES_DIR`) becomes a
+  palette for `--theme` and the `theme` config key, with the same `name`, `description` and `palette`
+  fields as the bundled themes. A user file shadows a bundled theme of the same name; missing colors
+  fall back to the default palette with one warning; unreadable, non-UTF-8 or wrongly typed files are
+  reported with the file name, field and expected type and are skipped instead of aborting the run.
+  `--list-themes` marks every theme `bundled` or `user`, and `assets/example-theme.jsonc` documents
+  the format.
+- `infors config` subcommands: `path` (with `--shell`), `init` (`--force`), `check`, `edit`, `show`, `schema`.
+- `infors config check` reports parse errors as `file:line:column` with the offending key and a hint; unknown keys and modules are non-fatal warnings with "did you mean" suggestions.
+- `infors config show` prints the effective configuration (defaults + file + CLI flags) as JSONC.
+- Shell completions and `--help` now cover the `config` subcommands.
+- Optional on-disk cache for the slow collectors (`packages`, `theme`, `wm`) with the `cache` config section
+  (`enabled`, `ttl_seconds`, `dir`) and the `--no-cache`, `--refresh` and `--cache-dir <path>` flags.
+  Dynamic values (disk, memory, uptime, song, battery, CPU frequency) are never cached; corrupt, truncated or
+  older-schema entries are ignored and rewritten, and writes are atomic.
+- `--timing` prints a stable per-module wall-time table (module, milliseconds, cache hit) to stderr, keeping
+  stdout clean for pipes and `--json`.
 - Table-driven distro detection off `/etc/os-release` (plus `lsb-release`, OpenWrt and Termux
   fallbacks): `ID`, `ID_LIKE` chains, `NAME`, `PRETTY_NAME`, `VERSION`, `VERSION_ID`,
   `VERSION_CODENAME` and `ANSI_COLOR` are parsed per os-release(5), and unknown distros fall back to
@@ -26,28 +52,29 @@ All notable changes to infors are documented here. The format follows
 - Package counting now also covers `nix`, `guix`, `pkg` (Termux) and snap/flatpak app directories, and
   probes databases on disk instead of walking `PATH` per manager; `rpm` and `xbps` are the only two
   managers still shelled out to.
+- macOS and FreeBSD backends: cfg-gated module trees that supply the same module surface as Linux
+  (os, distro, model, kernel, cpu, memory, disk, gpu, uptime, os_age, battery, shell, song, packages,
+  title, desktop), shared sysctl/command helpers, an Apple ASCII logo, and pure parsers with fixture
+  tests that also run on Linux. The README, manual and man page now carry a supported-platforms table
+  that states plainly what CI runs: Linux, Windows and macOS, with FreeBSD cross-compiled and linted
+  but never executed.
 
-- Optional on-disk cache for the slow collectors (`packages`, `theme`, `wm`) with the `cache` config section
-  (`enabled`, `ttl_seconds`, `dir`) and the `--no-cache`, `--refresh` and `--cache-dir <path>` flags.
-  Dynamic values (disk, memory, uptime, song, battery, CPU frequency) are never cached; corrupt, truncated or
-  older-schema entries are ignored and rewritten, and writes are atomic.
-- `--timing` prints a stable per-module wall-time table (module, milliseconds, cache hit) to stderr, keeping
-  stdout clean for pipes and `--json`.
-- Bundled color themes: `default`, `catppuccin-mocha`, `catppuccin-latte`, `gruvbox-dark`, `nord`,
-  `tokyo-night`, `dracula`, `solarized-dark`, and `monochrome`. Select one with `--theme <name>` or
-  the top-level `theme` config key; `--list-themes` previews them and `--no-theme` forces the default.
-  Themes recolor labels, values, and the ASCII palette, while an explicit `ascii_colors` value still wins.
-- User-defined themes: every `*.jsonc` file in `$XDG_CONFIG_HOME/infors/themes`
-  (`%APPDATA%\infors\themes` on Windows) becomes a palette for `--theme` and the `theme` config key,
-  with the same `name`, `description` and `palette` fields as the bundled themes. A user file shadows
-  a bundled theme of the same name; missing colors fall back to the default palette with one warning;
-  unreadable, non-UTF-8 or wrongly typed files are reported with the file name, field and expected
-  type and are skipped instead of aborting the run. `--list-themes` now marks every theme `bundled`
-  or `user`, and `assets/example-theme.jsonc` documents the format.
-- `infors config` subcommands: `path` (with `--shell`), `init` (`--force`), `check`, `edit`, `show`, `schema`.
-- `infors config check` reports parse errors as `file:line:column` with the offending key and a hint; unknown keys and modules are non-fatal warnings with "did you mean" suggestions.
-- `infors config show` prints the effective configuration (defaults + file + CLI flags) as JSONC.
-- Shell completions and `--help` now cover the `config` subcommands.
+### Changed
+
+- CI: `fmt`, `clippy -D warnings`, `doc` and the `test` matrix now run as separate jobs on Linux,
+  Windows and macOS, joined by a pinned 1.88 MSRV leg, end-to-end CLI tests against the real binary,
+  schema validation of `--json` output, `cargo-deny` with a weekly advisory run, and an lcov coverage
+  artifact on pull requests.
+- CI: the release pipeline gained `workflow_dispatch` with `build-only`, `publish-only` and `full`
+  modes, so a failed crates.io publish can be retried without pushing the tag again; publishing is
+  gated on the tag's own `Cargo.toml` and on a successful build, packaging-tool versions are pinned,
+  and every third-party action is pinned to a full commit SHA.
+- Dependabot keeps cargo and GitHub Actions dependencies current on a weekly schedule.
+
+### Fixed
+
+- `--donut` emitted a trailing ANSI reset in plain output (piped, or with `NO_COLOR` set); the reset
+  is now gated on the same conditions as the colored frames, so plain output stays byte-identical.
 
 ## [2.0.0] - 2026-12-12
 
