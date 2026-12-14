@@ -152,8 +152,9 @@ List every module name accepted in the layout.
 .PD 0
 .P
 .PD
-Print shell completions (\f[CR]bash\f[R], \f[CR]zsh\f[R],
-\f[CR]fish\f[R]).
+Print a completion script for \f[CR]bash\f[R], \f[CR]zsh\f[R],
+\f[CR]fish\f[R], \f[CR]powershell\f[R], \f[CR]nushell\f[R], or
+\f[CR]elvish\f[R].
 .IP \[bu] 2
 \f[CR]\-\-disk\-path <LIST>\f[R]
 .PD 0
@@ -421,6 +422,47 @@ stderr, and a file that is not UTF\-8, is not valid JSONC, or has a
 wrongly typed field is reported with its file name, field and expected
 type, then skipped in favor of \f[CR]default\f[R]; the run never aborts
 because of a theme file.
+.SS SHELL COMPLETIONS
+\f[CR]infors \-\-completions <SHELL>\f[R] writes a completion script
+for \f[CR]bash\f[R], \f[CR]zsh\f[R], \f[CR]fish\f[R],
+\f[CR]powershell\f[R], \f[CR]nushell\f[R] and \f[CR]elvish\f[R].
+Every script knows the full flag set, both halves of each boolean
+toggle and the six \f[CR]config\f[R] actions; the powershell, nushell
+and elvish scripts also offer the module names, theme names and
+supported shells as values.
+The flag list is generated from the same table as
+\f[CR]infors \-\-help\f[R].
+.IP \[bu] 2
+\f[CR]bash\f[R]:
+\f[CR]infors \-\-completions bash > ~/.local/share/bash\-completion/completions/infors\f[R]
+.IP \[bu] 2
+\f[CR]zsh\f[R]:
+\f[CR]infors \-\-completions zsh > "${fpath[1]}/_infors"\f[R]
+.IP \[bu] 2
+\f[CR]fish\f[R]:
+\f[CR]infors \-\-completions fish > ~/.config/fish/completions/infors.fish\f[R]
+.IP \[bu] 2
+\f[CR]powershell\f[R]: add
+\f[CR]infors \-\-completions powershell | Out\-String | Invoke\-Expression\f[R]
+to \f[CR]$PROFILE\f[R]
+.IP \[bu] 2
+\f[CR]nushell\f[R]:
+\f[CR]infors \-\-completions nushell | save \-f ~/.config/nushell/completions/infors.nu\f[R],
+then \f[CR]source\f[R] that file from \f[CR]config.nu\f[R]
+.IP \[bu] 2
+\f[CR]elvish\f[R]:
+\f[CR]infors \-\-completions elvish >> ~/.config/elvish/rc.elv\f[R]
+.SS INSTALLATION
+Besides the release packages and \f[CR]cargo install\f[R], the
+repository carries a Nix flake, a Dockerfile and the recipe for a fully
+static \f[CR]x86_64\-unknown\-linux\-musl\f[R] binary.
+The commands are maintained in one place, the README\[cq]s
+\[lq]Other ways to install\[rq] section:
+https://github.com/Unanimous-Inc/infors#other-ways-to-install.
+.PP
+Note that the Linux build links \f[CR]libX11\f[R] and
+\f[CR]libXrandr\f[R]; both must be present to link, and at runtime for
+the resolution module.
 .SS EXAMPLES
 .IP \[bu] 2
 \f[CR]infors\f[R]

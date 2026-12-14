@@ -9,8 +9,37 @@ use crate::config::{self, diagnostics, settings::CacheSection};
 use crate::modules::helper::CliOverrides;
 use std::path::Path;
 
-/// Every subcommand name, in the order shown by `infors cache --help`.
-pub const SUBCOMMANDS: &[&str] = &["stats", "clear", "prune"];
+/// One `infors cache` action, as `--help` and the completion scripts describe it.
+pub struct ActionInfo {
+    pub name: &'static str,
+    pub summary: &'static str,
+    /// Options that only apply to this action.
+    pub options: &'static [&'static str],
+}
+
+/// Every action under `infors cache`, in documentation order.
+pub const ACTIONS: &[ActionInfo] = &[
+    ActionInfo {
+        name: "stats",
+        summary: "Report what is cached, its size, age, TTL and state",
+        options: &[],
+    },
+    ActionInfo {
+        name: "clear",
+        summary: "Delete cached entries",
+        options: &["--collector", "--all", "--yes"],
+    },
+    ActionInfo {
+        name: "prune",
+        summary: "Remove expired, corrupt and older-schema entries",
+        options: &[],
+    },
+];
+
+/// The action names on their own.
+pub fn subcommand_names() -> Vec<&'static str> {
+    ACTIONS.iter().map(|action| action.name).collect()
+}
 
 /// One of the actions under `infors cache`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,12 +101,12 @@ pub fn parse(args: &[String]) -> Result<Option<CacheCommand>, String> {
     }
 
     let action = Action::parse(first).ok_or_else(|| {
-        let hint = diagnostics::suggest(first, SUBCOMMANDS)
+        let hint = diagnostics::suggest(first, &subcommand_names())
             .map(|suggestion| format!(" (did you mean `{suggestion}`?)"))
             .unwrap_or_default();
         format!(
             "unknown subcommand `{first}`{hint} — expected one of: {}",
-            SUBCOMMANDS.join(", ")
+            subcommand_names().join(", ")
         )
     })?;
 
@@ -346,8 +375,8 @@ mod tests {
 
     #[test]
     fn parses_every_subcommand() {
-        for name in SUBCOMMANDS {
-            assert_eq!(command(&[name]).action.name(), *name);
+        for name in subcommand_names() {
+            assert_eq!(command(&[name]).action.name(), name);
         }
     }
 

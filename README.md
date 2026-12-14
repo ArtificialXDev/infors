@@ -34,6 +34,10 @@ Head over to the [issues](https://github.com/Unanimous-Inc/infors/issues)!
     - [Install on Windows (via .zip)](#install-on-windows-via-zip)
     - [Install from crates.io](#install-from-cratesio)
     - [🛠️ Manual Installation (Build from Source)](#️-manual-installation-build-from-source)
+    - [Other ways to install](#other-ways-to-install)
+      - [Nix (flake)](#nix-flake)
+      - [Docker](#docker)
+      - [Fully static binary](#fully-static-binary)
   - [📥 Using Piped Input](#-using-piped-input)
   - [⚙️ Configuration](#️-configuration)
     - [flags section](#flags-section)
@@ -71,7 +75,7 @@ Head over to the [issues](https://github.com/Unanimous-Inc/infors/issues)!
 - 🔌 Single JSONC config: `~/.config/infors/config.jsonc`
 - 🧵 Accepts piped ASCII input — use `fortune | cowsay | infors` for dynamic text logos
 - 🍩 `--donut` easter egg: spin your ASCII logo as a 3D donut in the terminal
-- 🧾 `--json` output, shell completions, and a JSON Schema for editor autocomplete
+- 🧾 `--json` output, shell completions for bash/zsh/fish/powershell/nushell/elvish, and a JSON Schema for editor autocomplete
 - 🛠️ `infors config path|init|check|edit|show|schema` — find, validate, and see exactly what your config resolves to
 - 💽 Optional on-disk cache for slow collectors (`--no-cache`, `--refresh`, `--cache-dir`) plus `--timing` per-module profiling
 - 🧹 `infors cache stats|prune|clear` — see what is cached, reclaim what is stale, and bound the directory with `cache.max_bytes`
@@ -289,6 +293,60 @@ infors
 
 ---
 
+### Other ways to install
+
+Besides the packaged releases, infors ships a Nix flake and a Dockerfile, and builds as a static musl binary.
+
+#### Nix (flake)
+
+The flake at the repository root builds the crate, pins nixpkgs by revision, and ships a dev shell with the toolchain plus the X11 libraries the resolution module links:
+
+```bash
+# run the latest commit without installing anything
+nix run github:Unanimous-Inc/infors
+
+# or install it into your profile
+nix profile install github:Unanimous-Inc/infors
+
+# work on it
+git clone https://github.com/Unanimous-Inc/infors.git
+cd infors
+nix develop            # rustc, cargo, rustfmt, clippy, pkg-config, libX11, libXrandr
+nix build .#default
+./result/bin/infors --version
+```
+
+`nix build .#default` and `apps.default` both resolve to the same binary. The flake names nixpkgs by commit; run `nix flake lock` in your clone once if you would rather carry a `flake.lock`.
+
+#### Docker
+
+```bash
+docker build -t infors .
+docker run --rm infors              # the container's own system info
+docker run --rm infors --version
+docker run --rm infors --json
+```
+
+The image compiles on `rust:1.88-slim-bookworm` and runs on `debian:bookworm-slim` with only `libx11-6` and `libxrandr2` added, as the unprivileged `infors` user. Debian slim is the runtime base rather than distroless because infors shells out to optional helpers (`lspci`, `xrandr`, `xprop`, package managers): a distroless image has no shell to install or debug those, and no way to add them later without rebuilding. The container describes the container, so add `--pid=host --net=host` and mount `/etc/os-release` read-only if you want closer-to-host values.
+
+#### Fully static binary
+
+```bash
+rustup target add x86_64-unknown-linux-musl
+cargo build --release --target x86_64-unknown-linux-musl
+```
+
+The Linux resolution module links `libX11` and `libXrandr` directly, so the musl target needs musl builds of both. The straightforward route is a musl host or container:
+
+```bash
+docker run --rm -v "$PWD:/src" -w /src rust:alpine sh -c \
+  'apk add --no-cache build-base libx11-dev libxrandr-dev && cargo build --release --target x86_64-unknown-linux-musl'
+```
+
+A `glibc` host without those musl libraries will fail at link time with `cannot find -lX11`, not at compile time.
+
+---
+
 ## 📥 Using Piped Input
 
 infors can accept piped input to use as the ASCII logo.
@@ -459,7 +517,7 @@ Unknown keys and unknown module names only warn, so existing configs keep workin
 ⚠️ Config: unknown key "memmory_unit" in flags (did you mean "memory_unit"?)
 ```
 
-All entries are also listed under `infors config --help`, and `infors --completions bash|zsh|fish` completes them.
+All entries are also listed under `infors config --help`, and every script from `infors --completions <shell>` completes them.
 
 ### CLI overrides
 
@@ -468,7 +526,7 @@ Need a temporary tweak for screenshots or testing? infors now mirrors most `flag
 - `--config <path>` loads an alternate JSONC file. `--no-config` ignores files altogether and runs with the built-in defaults.
 - `--json` prints the collected system information as JSON for scripts and status bars.
 - `--no-color` (or `--plain`) disables ANSI colors; the `NO_COLOR` environment variable is honored too.
-- `--modules cpu,memory,disk` composes a layout on the fly, `--list-modules` shows every valid name, and `--completions bash|zsh|fish` prints shell completions.
+- `--modules cpu,memory,disk` composes a layout on the fly, `--list-modules` shows every valid name, and `--completions <shell>` prints completions for bash, zsh, fish, powershell, nushell or elvish.
 - `--disk-path /,/home` limits the disk module to specific mount points.
 - ASCII controls: `--ascii_distro <name>`, `--ascii_colors <list>`, `--custom_ascii_path <file>`, and `--color-blocks <glyph>`.
 - Formatting knobs: `--battery-display`, `--disk-display`, `--disk-subtitle`, `--memory-unit`, `--packages`, `--uptime`, `--os-age`, `--distro-display`, `--cpu-temp-unit`.
