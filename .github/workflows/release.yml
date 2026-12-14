@@ -270,7 +270,20 @@ jobs:
           shared-key: gate
 
       - name: Install system dependencies
-        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxrandr-dev
+        # The packages are normally already installed or resolvable without an
+        # index refresh, so try that first: `ubuntu-latest` images can carry a
+        # third-party apt source that now answers 403 (`resolute InRelease` from
+        # packages.microsoft.com), which makes a bare `apt-get update` fail on a
+        # repository we do not use. Only when the install itself fails do we drop
+        # that source and let `update` reach the Ubuntu mirrors. Nothing is
+        # silenced: if the libraries are genuinely unavailable the step still fails.
+        run: |
+          packages=(libx11-dev libxrandr-dev)
+          if ! sudo apt-get install -y --no-install-recommends "${packages[@]}"; then
+            sudo find /etc/apt/sources.list.d -name '*microsoft*' -delete
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends "${packages[@]}"
+          fi
 
       - name: Formatting
         run: cargo fmt --all -- --check
@@ -530,6 +543,25 @@ jobs:
               exit "$rc"
               ;;
           esac
+
+      # `cargo publish` verifies the tarball by building it, so the publish job
+      # compiles the crate and needs the same Linux headers the other jobs use.
+      - name: Install Linux system dependencies
+        if: steps.already.outputs.skip != 'true'
+        # The packages are normally already installed or resolvable without an
+        # index refresh, so try that first: `ubuntu-latest` images can carry a
+        # third-party apt source that now answers 403 (`resolute InRelease` from
+        # packages.microsoft.com), which makes a bare `apt-get update` fail on a
+        # repository we do not use. Only when the install itself fails do we drop
+        # that source and let `update` reach the Ubuntu mirrors. Nothing is
+        # silenced: if the libraries are genuinely unavailable the step still fails.
+        run: |
+          packages=(libx11-dev libxrandr-dev)
+          if ! sudo apt-get install -y --no-install-recommends "${packages[@]}"; then
+            sudo find /etc/apt/sources.list.d -name '*microsoft*' -delete
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends "${packages[@]}"
+          fi
 
       - name: Require a registry token
         if: steps.already.outputs.skip != 'true'
