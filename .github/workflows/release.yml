@@ -329,9 +329,22 @@ jobs:
           cache-bin: "true"
 
       - name: Install system dependencies
+        # The same 403 exposure as the gate job: `ubuntu-latest` can carry a
+        # third-party apt source that fails `apt-get update` on a repository this
+        # project never declares, which is what killed run 49261332451 before
+        # anything was installed. So install the existing package list first, and
+        # only when that fails drop the source and refresh the index.
+        # The list and its flags are unchanged on purpose: `zip`, `rpm` and the
+        # mingw toolchain are what the artifacts are built with, so
+        # `--no-install-recommends` stays off here instead of quietly narrowing
+        # the build toolchain. Nothing is silenced: a real failure still fails.
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libx11-dev libxrandr-dev zip rpm gcc-mingw-w64-x86-64
+          packages=(libx11-dev libxrandr-dev zip rpm gcc-mingw-w64-x86-64)
+          if ! sudo apt-get install -y "${packages[@]}"; then
+            sudo find /etc/apt/sources.list.d -name '*microsoft*' -delete
+            sudo apt-get update
+            sudo apt-get install -y "${packages[@]}"
+          fi
 
       - name: Install packaging tools
         run: |
