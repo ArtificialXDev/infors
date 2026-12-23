@@ -375,12 +375,6 @@ pub(crate) fn apply_flag_overrides(
             "off" | "none" => {
                 flags.cpu_show_temp = false;
             }
-            _ if normalized.len() == 1 => {
-                if let Some(ch) = normalized.chars().next() {
-                    flags.cpu_temp = ch.to_ascii_uppercase();
-                    flags.cpu_show_temp = true;
-                }
-            }
             _ => {
                 return Err(format!("Invalid value for --cpu-temp-unit: {}", value));
             }
