@@ -6,7 +6,7 @@ var infors-shells = ['bash' 'zsh' 'fish' 'powershell' 'nushell' 'elvish']
 var infors-actions = ['path' 'init' 'check' 'edit' 'show' 'schema']
 var infors-cache-actions = ['stats' 'clear' 'prune']
 var infors-config-options = ['--config' '--no-config' '--shell' '--force']
-var infors-cache-options = ['--collector' '--all' '--yes']
+var infors-cache-options = ['--config' '--no-config' '--cache-dir' '--collector' '--all' '--yes']
 var infors-value-flags = ['--modules' '--only' '--hide']
 
 set edit:completion:arg-completer[infors] = {|@words|

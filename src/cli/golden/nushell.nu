@@ -111,16 +111,19 @@ module completions {
         action?: string@"nu-complete infors cache-actions" # Inspect and clear the collector cache
         --config: string                # Load configuration from a custom file
         --no-config                     # Ignore config files and use built-in defaults
+        --cache-dir: string             # Override the cache directory
     ]
 
     export extern "infors cache stats" [
         --config: string                # Load configuration from a custom file
         --no-config                     # Ignore config files and use built-in defaults
+        --cache-dir: string             # Override the cache directory
     ]
 
     export extern "infors cache clear" [
         --config: string                # Load configuration from a custom file
         --no-config                     # Ignore config files and use built-in defaults
+        --cache-dir: string             # Override the cache directory
         --collector: string             # Delete this collector's entry (repeatable)
         --all                           # Delete every cached entry
         --yes(-y)                       # Delete everything without a target
@@ -129,6 +132,7 @@ module completions {
     export extern "infors cache prune" [
         --config: string                # Load configuration from a custom file
         --no-config                     # Ignore config files and use built-in defaults
+        --cache-dir: string             # Override the cache directory
     ]
 }
 export use completions *

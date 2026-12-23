@@ -65,7 +65,7 @@ Register-ArgumentCompleter -Native -CommandName 'infors' -ScriptBlock {
     $configActions = @('path', 'init', 'check', 'edit', 'show', 'schema')
     $configOptions = @('--config', '--no-config', '--shell', '--force')
     $cacheActions = @('stats', 'clear', 'prune')
-    $cacheOptions = @('--collector', '--all', '--yes')
+    $cacheOptions = @('--config', '--no-config', '--cache-dir', '--collector', '--all', '--yes')
     $rootCandidates = @('--version', '--help', '--list-options', '--list-modules', '--completions', '--init', '--reinit', '--config', '--no-config', '--donut', '--json', '--timing', '--no-cache', '--refresh', '--cache-dir', '--no-color', '--plain', '--theme', '--list-themes', '--no-theme', '--modules', '--only', '--hide', '--ascii_distro', '--ascii_colors', '--custom_ascii_path', '--battery-display', '--disk-display', '--disk-subtitle', '--disk-path', '--memory-unit', '--packages', '--package-managers', '--uptime', '--os-age', '--distro-display', '--color-blocks', '--cpu-temp-unit', '--memory-percent', '--no-memory-percent', '--cpu-show-temp', '--no-cpu-show-temp', '--cpu-speed', '--no-cpu-speed', '--cpu-frequency', '--no-cpu-frequency', '--cpu-cores', '--no-cpu-cores', '--cpu-brand', '--no-cpu-brand', '--shell-path', '--no-shell-path', '--shell-version', '--no-shell-version', '--refresh-rate', '--no-refresh-rate', '--de-version', '--no-de-version', 'config', 'cache')
 
     $words = @($commandAst.CommandElements | ForEach-Object { $_.ToString() })
