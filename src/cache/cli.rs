@@ -286,6 +286,7 @@ fn clear(command: &CacheCommand, config: &CacheConfig, dir: &Path) -> i32 {
             "⚠️ {} could not be removed",
             manage::plural(report.failed, "entry", "entries")
         );
+        return 1;
     }
     0
 }
@@ -304,6 +305,7 @@ fn prune(config: &CacheConfig, dir: &Path) -> i32 {
             "⚠️ {} could not be removed",
             manage::plural(report.failed, "entry", "entries")
         );
+        return 1;
     }
     0
 }
@@ -509,5 +511,31 @@ mod tests {
 
         assert_eq!(run(&command(&["clear", "--all"]), &overrides), 0);
         assert_eq!(run(&command(&["prune"]), &overrides), 0);
+    }
+
+    /// A reported removal failure must reach the exit code, not just stderr.
+    #[cfg(unix)]
+    #[test]
+    fn clear_and_prune_fail_when_an_entry_cannot_be_removed() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = TempDir::new("cache-cli-remove-fails");
+        let cache = dir.write("cache/packages.json", &entry("packages", 1));
+        let root = cache.parent().expect("cache dir").to_path_buf();
+
+        let lock = |mode: u32| {
+            let mut perms = std::fs::metadata(&root).expect("metadata").permissions();
+            perms.set_mode(mode);
+            std::fs::set_permissions(&root, perms).expect("set permissions");
+        };
+        lock(0o555);
+
+        let clear_code = run(&command(&["clear", "--all"]), &overrides_for(&root));
+        let prune_code = run(&command(&["prune"]), &overrides_for(&root));
+
+        lock(0o755);
+        assert_eq!(clear_code, 1);
+        assert_eq!(prune_code, 1);
+        assert!(cache.exists(), "the entry that could not be removed stays");
     }
 }
