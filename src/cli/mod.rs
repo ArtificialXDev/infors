@@ -215,11 +215,11 @@ pub const OPTIONS: &[CliOption] = &[
         "<mode>",
         "Disk subtitle (name, dir, none, mount)",
     ),
-    hidden(valued(
+    valued(
         "--disk-path",
         "<list>",
         "Limit the disk module to specific mount points",
-    )),
+    ),
     valued(
         "--memory-unit",
         "<unit>",
@@ -329,6 +329,7 @@ pub const HELP_GROUPS: &[HelpGroup] = &[
             HelpRow::Flag("--battery-display"),
             HelpRow::Flag("--disk-display"),
             HelpRow::Flag("--disk-subtitle"),
+            HelpRow::Flag("--disk-path"),
             HelpRow::Flag("--memory-unit"),
             HelpRow::Flag("--packages"),
             HelpRow::Flag("--uptime"),
