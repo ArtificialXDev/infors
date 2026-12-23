@@ -178,7 +178,7 @@ infors also ships a Nix flake (`nix run github:Unanimous-Inc/infors`), a Dockerf
 | zsh | `infors --completions zsh > "${fpath[1]}/_infors"` |
 | fish | `infors --completions fish > ~/.config/fish/completions/infors.fish` |
 | powershell | add `infors --completions powershell \| Out-String \| Invoke-Expression` to `$PROFILE` |
-| nushell | `infors --completions nushell | save -f ~/.config/nushell/completions/infors.nu`, then `source` that file from `config.nu` |
+| nushell | `infors --completions nushell \| save -f ~/.config/nushell/completions/infors.nu`, then `source` that file from `config.nu` |
 | elvish | `infors --completions elvish >> ~/.config/elvish/rc.elv` |
 
 Re-run the matching command after upgrading infors so new flags show up. You can still shorten the command with aliases:
