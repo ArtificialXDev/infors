@@ -6,11 +6,17 @@ All notable changes to infors are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The README now opens with a screenshot strip, a plain-language introduction and a single top-level
+  Install section, and its Windows captures are named for the OS they show.
+
 ### Fixed
 
 - `--donut` now shows the distro logo instead of a generic shaded ring. The ASCII logo is rasterised
   once per run into an ink mask and that mask drives the brightness, so Arch's "A", Debian's swirl and
   NixOS's lambda read as silhouettes while the logo turns in 3D over the spinning torus.
+- The MIT `LICENSE` names ArtificialXDev as the copyright holder instead of a stale handle.
 
 ## [2.1.0] - 2026-12-14
 
