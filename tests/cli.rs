@@ -704,6 +704,27 @@ fn warm_cache_serves_static_modules_and_never_caches_dynamic_ones() {
 }
 
 #[test]
+fn unsupported_completions_shell_exits_nonzero() {
+    let sandbox = Sandbox::new("completions-unsupported");
+    let output = sandbox.run(&["--completions", "tcsh"]);
+    assert_failure(&output);
+    assert!(
+        stdout(&output).contains("Unsupported shell"),
+        "{}",
+        stdout(&output)
+    );
+    assert!(
+        stderr(&output).is_empty(),
+        "the message stays on stdout: {}",
+        stderr(&output)
+    );
+
+    for shell in ["bash", "zsh", "fish", "powershell", "nushell", "elvish"] {
+        assert_success(&sandbox.run(&["--completions", shell]));
+    }
+}
+
+#[test]
 fn help_and_version_exit_zero() {
     let sandbox = Sandbox::new("help");
     for flag in ["--help", "--version"] {
