@@ -68,7 +68,11 @@ pub fn handle_args<I: Iterator<Item = String>>(mut args: I) -> Result<CliOverrid
                 if !rendered.ends_with('\n') {
                     println!();
                 }
-                return Err(0);
+                return Err(if crate::cli::completions::is_supported(&shell) {
+                    0
+                } else {
+                    1
+                });
             }
             "--init" | "-i" => {
                 let results = config::ensure_config_files_exist();

@@ -27,6 +27,14 @@ const CONFIG_ACTION_OPTIONS: &[&str] = &["--shell", "--force"];
 /// Column the nushell generator aligns its `# comments` at.
 const NU_COMMENT_COLUMN: usize = 40;
 
+/// Whether `shell` has a completion script, ignoring case and the `pwsh` alias.
+pub fn is_supported(shell: &str) -> bool {
+    matches!(
+        shell.to_ascii_lowercase().as_str(),
+        "bash" | "zsh" | "fish" | "powershell" | "pwsh" | "nushell" | "elvish"
+    )
+}
+
 /// Renders completions for `shell`, or a usage message for unknown shells.
 pub fn render(shell: &str) -> String {
     match shell.to_ascii_lowercase().as_str() {
