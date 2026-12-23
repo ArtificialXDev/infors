@@ -21,6 +21,9 @@ const CACHE_SUMMARY: &str = "Inspect and clear the collector cache";
 /// Options every `infors config <action>` accepts.
 const CONFIG_SHARED: &[&str] = &["--config", "--no-config"];
 
+/// Global options every `infors cache <action>` accepts.
+const CACHE_SHARED: &[&str] = &["--config", "--no-config", "--cache-dir"];
+
 /// Options that only apply to one `config` action.
 const CONFIG_ACTION_OPTIONS: &[&str] = &["--shell", "--force"];
 
@@ -196,7 +199,12 @@ fn config_option_names() -> Vec<String> {
 }
 
 fn cache_option_names() -> Vec<String> {
-    surface_names(Surface::Cache)
+    let mut names: Vec<String> = CACHE_SHARED
+        .iter()
+        .map(|name| (*name).to_string())
+        .collect();
+    names.extend(surface_names(Surface::Cache));
+    names
 }
 
 /// Powershell single-quoted literal; a doubled quote is the only escape.
@@ -373,7 +381,7 @@ fn nushell() -> String {
         "action?: string@\"nu-complete infors cache-actions\"",
         CACHE_SUMMARY,
     ));
-    for name in CONFIG_SHARED {
+    for name in CACHE_SHARED {
         out.push_str(&nu_flag_lines(lookup(name).expect("cache names resolve")));
     }
     out.push_str("    ]\n");
@@ -383,7 +391,7 @@ fn nushell() -> String {
             "\n    export extern \"infors cache {}\" [\n",
             action.name
         ));
-        for name in CONFIG_SHARED {
+        for name in CACHE_SHARED {
             out.push_str(&nu_flag_lines(lookup(name).expect("cache names resolve")));
         }
         for name in action.options {
@@ -765,6 +773,33 @@ mod tests {
             !listing.contains("/nonexistent/"),
             "fish expanded the editor variables: {listing}"
         );
+    }
+
+    #[test]
+    fn cache_actions_offer_their_documented_global_options() {
+        let powershell = render("powershell");
+        assert!(
+            powershell.contains(
+                "$cacheOptions = @('--config', '--no-config', '--cache-dir', '--collector', '--all', '--yes')"
+            ),
+            "powershell cache completions miss a documented global option"
+        );
+        let nushell = render("nushell");
+        for action in crate::cache::cli::subcommand_names() {
+            let block = nushell
+                .split(&format!("export extern \"infors cache {action}\""))
+                .nth(1)
+                .unwrap_or_default()
+                .split(']')
+                .next()
+                .unwrap_or_default();
+            for flag in ["--config", "--no-config", "--cache-dir"] {
+                assert!(
+                    block.contains(flag),
+                    "nushell `cache {action}` extern misses {flag}:\n{block}"
+                );
+            }
+        }
     }
 
     #[test]
