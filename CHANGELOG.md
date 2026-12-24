@@ -6,6 +6,11 @@ All notable changes to infors are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- CI now has a Linux `nix` job that builds `flake.nix` with `nix build`, so the flake is checked on
+  every push and pull request instead of drifting.
+
 ### Changed
 
 - The `bash`, `zsh` and `fish` completions now complete module names for `--modules`,

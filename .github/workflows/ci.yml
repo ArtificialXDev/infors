@@ -117,6 +117,36 @@ jobs:
           shared-key: deps
       - run: cargo test --locked --all-targets
 
+  nix:
+    name: nix
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Nix
+        # First-party installer for the same 2.36.1 binary the flake was
+        # proven with; single-user mode needs no daemon inside the runner.
+        run: |
+          curl --fail --location --retry 3 \
+            --output /tmp/nix-install.sh \
+            https://releases.nixos.org/nix/nix-2.36.1/install
+          sh /tmp/nix-install.sh --no-daemon
+      - name: Cache Nix downloads
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/nix
+          key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'Cargo.lock') }}
+      - name: Build the flake
+        # nix builds the crate and runs its unit and integration tests inside
+        # the sandbox, so a broken flake fails here instead of drifting.
+        run: |
+          . "$HOME/.nix-profile/etc/profile.d/nix.sh"
+          nix --extra-experimental-features 'nix-command flakes' build \
+            -j2 --no-write-lock-file --out-link /tmp/infors-result .# \
+            --print-build-logs
+          /tmp/infors-result/bin/infors --version
+
   msrv:
     name: msrv (1.88)
     if: github.event_name != 'schedule'
