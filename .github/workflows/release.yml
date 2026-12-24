@@ -6,6 +6,11 @@ name: Build and Release
 #       build-only   build every artifact + SHA256SUMS, no GitHub release, no publish (dry run)
 #       publish-only crates.io only, reusing the existing GitHub release (retry a failed publish)
 #       full         gate, build, GitHub release and crates.io, all from the existing tag v<version>
+#
+# No Windows binary is ever built, packaged or listed here: Windows users install
+# infors through WSL (the `wsl` collector reports the Windows build behind it).
+# The Windows assets on the already-published v2.0.0 and v2.1.0 releases stay as
+# they were.
 on:
   push:
     tags:
@@ -319,7 +324,6 @@ jobs:
         with:
           toolchain: stable
           targets: |
-            x86_64-pc-windows-gnu
             aarch64-unknown-linux-gnu
 
       - name: Cache packaging tools
@@ -334,12 +338,12 @@ jobs:
         # project never declares, which is what killed run 49261332451 before
         # anything was installed. So install the existing package list first, and
         # only when that fails drop the source and refresh the index.
-        # The list and its flags are unchanged on purpose: `zip`, `rpm` and the
-        # mingw toolchain are what the artifacts are built with, so
-        # `--no-install-recommends` stays off here instead of quietly narrowing
-        # the build toolchain. Nothing is silenced: a real failure still fails.
+        # The list and its flags are unchanged on purpose: `zip` and `rpm` are
+        # what the artifacts are built with, so `--no-install-recommends` stays
+        # off here instead of quietly narrowing the build toolchain. Nothing is
+        # silenced: a real failure still fails.
         run: |
-          packages=(libx11-dev libxrandr-dev zip rpm gcc-mingw-w64-x86-64)
+          packages=(libx11-dev libxrandr-dev zip rpm)
           if ! sudo apt-get install -y "${packages[@]}"; then
             sudo find /etc/apt/sources.list.d -name '*microsoft*' -delete
             sudo apt-get update
@@ -395,15 +399,6 @@ jobs:
             --nodeps
           cp "$HOME"/rpmbuild/RPMS/x86_64/*.rpm "dist/infors-${VERSION}-rhel-x86_64.rpm"
 
-      - name: Build for Windows [x86_64]
-        run: |
-          cargo build --release --target x86_64-pc-windows-gnu --target-dir target/windows
-          cp target/windows/x86_64-pc-windows-gnu/release/infors.exe \
-            "dist/infors-${VERSION}-windows-x86_64.exe"
-          cd dist
-          zip "infors-${VERSION}-windows-x86_64.zip" "infors-${VERSION}-windows-x86_64.exe"
-          cd ..
-
       - name: Verify artifacts
         run: |
           set -euo pipefail
@@ -421,8 +416,6 @@ jobs:
           tar -xzf "dist/infors-${VERSION}-linux-aarch64.tar.gz" -C "$work"
           file "$work/infors" | grep -q 'aarch64' || { echo "::error::linux aarch64 tarball does not hold an aarch64 binary"; exit 1; }
           rm -rf "$work"
-
-          file "dist/infors-${VERSION}-windows-x86_64.exe" | grep -qi 'PE32+' || { echo "::error::windows asset is not a 64-bit PE executable"; exit 1; }
 
           dpkg-deb --info "dist/infors-${VERSION}-debian-x86_64.deb" | grep -q 'Architecture: amd64'
           dpkg-deb --info "dist/infors-${VERSION}-debian-aarch64.deb" | grep -q 'Architecture: arm64'
@@ -462,8 +455,6 @@ jobs:
             echo "| [infors-${VERSION}-debian-x86_64.deb](${dl}/infors-${VERSION}-debian-x86_64.deb) | Debian/Ubuntu (x86_64) | .deb | \`sudo dpkg -i\` |"
             echo "| [infors-${VERSION}-debian-aarch64.deb](${dl}/infors-${VERSION}-debian-aarch64.deb) | Debian/Ubuntu (ARM64) | .deb | \`sudo dpkg -i\` |"
             echo "| [infors-${VERSION}-rhel-x86_64.rpm](${dl}/infors-${VERSION}-rhel-x86_64.rpm) | RHEL/CentOS/Fedora (x86_64) | .rpm | \`sudo rpm -i\` |"
-            echo "| [infors-${VERSION}-windows-x86_64.zip](${dl}/infors-${VERSION}-windows-x86_64.zip) | Windows (x86_64) | .zip | Extract and run |"
-            echo "| [infors-${VERSION}-windows-x86_64.exe](${dl}/infors-${VERSION}-windows-x86_64.exe) | Windows (x86_64) | .exe | Run directly |"
             echo ""
             echo "Also on [crates.io](https://crates.io/crates/infors): \`cargo install infors\`."
             echo ""
