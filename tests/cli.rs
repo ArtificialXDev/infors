@@ -786,6 +786,30 @@ fn unsupported_completions_shell_exits_nonzero() {
 }
 
 #[test]
+fn unknown_cpu_temperature_unit_is_a_usage_error() {
+    let sandbox = Sandbox::new("cpu-temp-unit");
+    let bad = sandbox.run(&["--no-config", "--cpu-temp-unit", "K", "--only", "cpu"]);
+    assert_failure(&bad);
+    assert!(
+        stderr(&bad).contains("Invalid value for --cpu-temp-unit: K"),
+        "stderr was: {}",
+        stderr(&bad)
+    );
+
+    for unit in ["C", "F", "off"] {
+        let output = sandbox.run(&[
+            "--no-config",
+            "--no-cache",
+            "--only",
+            "cpu",
+            "--cpu-temp-unit",
+            unit,
+        ]);
+        assert_success(&output);
+    }
+}
+
+#[test]
 fn help_and_version_exit_zero() {
     let sandbox = Sandbox::new("help");
     for flag in ["--help", "--version"] {
