@@ -46,7 +46,11 @@ fn main() {
         let results = config::ensure_config_files_exist();
         for (file, created) in results {
             if created {
-                println!("✅ Created missing config: {file}");
+                if overrides.json {
+                    eprintln!("✅ Created missing config: {file}");
+                } else {
+                    println!("✅ Created missing config: {file}");
+                }
             }
         }
     }
