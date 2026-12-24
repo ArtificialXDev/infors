@@ -10,6 +10,14 @@ All notable changes to infors are documented here. The format follows
 
 - The README now opens with a screenshot strip, a plain-language introduction and a single top-level
   Install section, and its Windows captures are named for the OS they show.
+- The README now counts 53 detected distributions, lists `wsl` among the extra modules and cached
+  collectors, says FreeBSD is not built or tested in CI, adds macOS to the test matrix, and names the
+  exact Windows executable filename.
+- Release builds no longer produce, package or list Windows binaries; Windows installs go through
+  WSL, where the `wsl` module reports the Windows build behind it. Assets on already-published
+  releases are unchanged.
+- `flake.nix` now depends on `pkgs.libX11` and `pkgs.libXrandr` directly instead of the deprecated
+  `pkgs.xorg` package set.
 
 ### Fixed
 
@@ -28,6 +36,11 @@ All notable changes to infors are documented here. The format follows
   the README and manual, but hidden from the help output.
 - `infors cache clear` and `infors cache prune` now exit 1 when an entry could not be removed; the
   warning was already printed, but the command still reported success.
+- `--modules`, `--only` and `--hide` now reject unknown module names with a usage error and a "did
+  you mean" hint instead of silently accepting them.
+- `--custom_ascii_path` now fails with a usage error when the named file cannot be read.
+- `--ascii_colors` now rejects values that mix a distro name with numeric indices, and indices
+  outside 0-15, instead of accepting them silently.
 
 ## [2.1.0] - 2026-12-14
 
