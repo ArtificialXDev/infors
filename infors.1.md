@@ -27,9 +27,9 @@ infors can also accept **piped input** to render as ASCII art. This allows users
 
 ## SUPPORTED PLATFORMS
 - **Linux** — full module set, including distro detection, window manager and desktop environment, theme, resolution, battery and package managers. Tested in CI on `ubuntu-latest`.
-- **Windows** — full module set from the registry and DXGI. Tested in CI on `windows-latest`.
+- **Windows** — full module set from the registry and DXGI. Tested in CI on `windows-latest`. No Windows binary is released; install the Linux build inside WSL or build from source.
 - **macOS 11+** — full module set: distro and codename, model identifier, CPU, memory, disks, GPUs, `pmset` battery, Homebrew and MacPorts. Tested in CI on `macos-latest`.
-- **FreeBSD** — full module set: OS and kernel, SMBIOS model, CPU, memory, disks, `pciconf` GPUs, ACPI battery and `pkg`. Cross-compiled and linted from Linux; not executed in CI.
+- **FreeBSD** — full module set: OS and kernel, SMBIOS model, CPU, memory, disks, `pciconf` GPUs, ACPI battery and `pkg`. Native backend in the tree; not built or tested in CI (GitHub hosts no FreeBSD runner).
 - **WSL** — runs as the Linux build; the `wsl` extra module reports the Windows build behind it.
 
 Collectors return nothing rather than failing when a value is unavailable, so a module that does not exist on a platform shows `Unknown` or stays blank. External commands in the macOS and FreeBSD backends are always bounded by a timeout. macOS and FreeBSD do not report CPU temperature without root, and Apple Silicon does not expose a CPU clock.
@@ -120,7 +120,7 @@ Collectors return nothing rather than failing when a value is unavailable, so a 
 - `config edit`  
   Open the config in `$VISUAL`, falling back to `$EDITOR`. Prints a clear error when neither is set.
 - `config show`  
-  Print the effective configuration — bundled defaults, then the file, then any `--flags` given — as JSONC.
+  Print the effective configuration — bundled defaults, then the file, then any flags given on the command line — as JSONC.
 - `config schema`  
   Print the bundled JSON Schema so editors can reference it without the file on disk.
 
@@ -133,7 +133,7 @@ Unknown keys and unknown module names are reported on stderr as warnings with a 
 - `cache prune`  
   Delete entries that are expired, corrupt, older-schema, or belong to a collector that is no longer cached, and report the bytes reclaimed. Safe to run while `infors` is running.
 
-Nothing outside the resolved cache directory is ever modified, and a failed delete never changes the exit code.
+Nothing outside the resolved cache directory is ever modified, and a failed delete is reported on stderr and makes the command exit `1`.
 
 ## CONFIGURATION
 infors uses a single JSONC file for configuration, typically located at:
