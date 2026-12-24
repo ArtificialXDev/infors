@@ -473,8 +473,8 @@ fn parse_module_list(flag: &str, value: &str) -> Result<Vec<String>, i32> {
             let hint = crate::config::diagnostics::suggest(entry, &names)
                 .map(|suggestion| format!(" (did you mean `{suggestion}`?)"))
                 .unwrap_or_default();
-            println!("❌ Unknown module `{entry}` for {flag}{hint}");
-            println!("⚠️ valid modules: {}", names.join(", "));
+            eprintln!("❌ Unknown module `{entry}` for {flag}{hint}");
+            eprintln!("⚠️ valid modules: {}", names.join(", "));
             return Err(1);
         }
     }

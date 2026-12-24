@@ -815,10 +815,10 @@ fn unknown_module_names_are_usage_errors() {
     for flag in ["--modules", "--only", "--hide"] {
         let output = sandbox.run(&["--no-config", flag, "cpu,memroy"]);
         assert_failure(&output);
-        let out = stdout(&output);
-        assert!(out.contains("Unknown module `memroy`"), "{flag}: {out}");
-        assert!(out.contains("did you mean `memory`"), "{flag}: {out}");
-        assert!(out.contains("valid modules:"), "{flag}: {out}");
+        let err = stderr(&output);
+        assert!(err.contains("Unknown module `memroy`"), "{flag}: {err}");
+        assert!(err.contains("did you mean `memory`"), "{flag}: {err}");
+        assert!(err.contains("valid modules:"), "{flag}: {err}");
     }
 
     let valid = sandbox.run(&["--no-config", "--no-cache", "--only", "titles,colors"]);
