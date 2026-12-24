@@ -810,6 +810,77 @@ fn unknown_cpu_temperature_unit_is_a_usage_error() {
 }
 
 #[test]
+fn unknown_module_names_are_usage_errors() {
+    let sandbox = Sandbox::new("unknown-modules");
+    for flag in ["--modules", "--only", "--hide"] {
+        let output = sandbox.run(&["--no-config", flag, "cpu,memroy"]);
+        assert_failure(&output);
+        let out = stdout(&output);
+        assert!(out.contains("Unknown module `memroy`"), "{flag}: {out}");
+        assert!(out.contains("did you mean `memory`"), "{flag}: {out}");
+        assert!(out.contains("valid modules:"), "{flag}: {out}");
+    }
+
+    let valid = sandbox.run(&["--no-config", "--no-cache", "--only", "titles,colors"]);
+    assert_success(&valid);
+}
+
+#[test]
+fn custom_ascii_path_must_be_readable() {
+    let sandbox = Sandbox::new("custom-ascii-missing");
+    let missing = sandbox.root().join("does-not-exist.txt");
+    let output = sandbox.run(&[
+        "--no-config",
+        "--custom_ascii_path",
+        missing.to_str().expect("utf-8 path"),
+    ]);
+    assert_failure(&output);
+    assert!(
+        stderr(&output).contains("Invalid value for --custom_ascii_path"),
+        "stderr was: {}",
+        stderr(&output)
+    );
+
+    let art = sandbox.write("logo.txt", "LOGO\n");
+    let ok = sandbox.run(&[
+        "--no-config",
+        "--no-cache",
+        "--custom_ascii_path",
+        art.to_str().expect("utf-8 path"),
+        "--only",
+        "titles",
+    ]);
+    assert_success(&ok);
+    assert!(stdout(&ok).contains("LOGO"), "stdout was: {}", stdout(&ok));
+}
+
+#[test]
+fn ascii_colors_rejects_out_of_range_indices() {
+    let sandbox = Sandbox::new("ascii-colors-range");
+    for bad in ["16", "1,2,99", "1,abc"] {
+        let output = sandbox.run(&["--no-config", "--ascii_colors", bad]);
+        assert_failure(&output);
+        assert!(
+            stderr(&output).contains("Invalid value for --ascii_colors"),
+            "{bad}: stderr was: {}",
+            stderr(&output)
+        );
+    }
+
+    for good in ["1,2,3", "distro", "ubuntu"] {
+        let output = sandbox.run(&[
+            "--no-config",
+            "--no-cache",
+            "--ascii_colors",
+            good,
+            "--only",
+            "titles",
+        ]);
+        assert_success(&output);
+    }
+}
+
+#[test]
 fn help_lists_the_documented_disk_path_override() {
     let sandbox = Sandbox::new("help-disk-path");
     let output = sandbox.run(&["--help"]);

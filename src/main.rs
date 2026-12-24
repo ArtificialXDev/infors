@@ -249,10 +249,19 @@ pub(crate) fn apply_flag_overrides(
     }
 
     if let Some(value) = overrides.flags.get("ascii_colors") {
+        validate_ascii_colors(value)?;
         flags.ascii_colors = value.clone();
     }
 
     if let Some(value) = overrides.flags.get("custom_ascii_path") {
+        let path = value.trim();
+        if !path.is_empty()
+            && let Err(err) = std::fs::read_to_string(path)
+        {
+            return Err(format!(
+                "Invalid value for --custom_ascii_path: cannot read {path}: {err}"
+            ));
+        }
         flags.custom_ascii_path = value.clone();
     }
 
@@ -400,6 +409,38 @@ pub(crate) fn apply_flag_overrides(
     apply_bool_override(flags, overrides, "refresh_rate", |f, v| f.refresh_rate = v)?;
     apply_bool_override(flags, overrides, "de_version", |f, v| f.de_version = v)?;
 
+    Ok(())
+}
+
+fn validate_ascii_colors(value: &str) -> Result<(), String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed == "distro" {
+        return Ok(());
+    }
+
+    let parts: Vec<&str> = trimmed.split(',').map(str::trim).collect();
+    let numeric = parts
+        .iter()
+        .filter(|part| part.parse::<u8>().is_ok())
+        .count();
+    if numeric == 0 {
+        return Ok(());
+    }
+    if numeric != parts.len() {
+        return Err(format!(
+            "Invalid value for --ascii_colors: {value} (expected a distro name or comma-separated indices 0-15)"
+        ));
+    }
+    for part in parts {
+        let index: u8 = part
+            .parse()
+            .map_err(|_| format!("Invalid value for --ascii_colors: {value}"))?;
+        if index > 15 {
+            return Err(format!(
+                "Invalid value for --ascii_colors: {value} (index {index} is outside 0-15)"
+            ));
+        }
+    }
     Ok(())
 }
 
