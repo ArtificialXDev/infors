@@ -1,2 +1,46 @@
 # bash completion for infors
-complete -W "--version --help --list-options --list-modules --completions --init --reinit --config --no-config --donut --json --timing --no-cache --refresh --cache-dir --no-color --plain --theme --list-themes --no-theme --modules --only --hide --ascii_distro --ascii_colors --custom_ascii_path --battery-display --disk-display --disk-subtitle --disk-path --memory-unit --packages --package-managers --uptime --os-age --distro-display --color-blocks --cpu-temp-unit --memory-percent --no-memory-percent --cpu-show-temp --no-cpu-show-temp --cpu-speed --no-cpu-speed --cpu-frequency --no-cpu-frequency --cpu-cores --no-cpu-cores --cpu-brand --no-cpu-brand --shell-path --no-shell-path --shell-version --no-shell-version --refresh-rate --no-refresh-rate --de-version --no-de-version config path init check edit show schema --shell --force cache stats clear prune --collector --all --yes" infors
+_infors_complete() {
+    local cur prev modules themes shells
+    cur="${COMP_WORDS[COMP_CWORD]}"
+    prev=""
+    if (( COMP_CWORD > 0 )); then
+        prev="${COMP_WORDS[COMP_CWORD-1]}"
+    fi
+
+    modules='titles os distro model kernel os_age uptime packages shell wm de cpu gpu memory disk resolution theme battery song colors swap icons cursor wm_theme local_ip terminal locale timezone board bios boot_mode virtualization gpu_driver battery_time dark_mode load users init display_server wsl font'
+    themes='default catppuccin-mocha catppuccin-latte gruvbox-dark nord tokyo-night dracula solarized-dark monochrome'
+    shells='bash zsh fish powershell nushell elvish'
+
+    case "$prev" in
+        --modules|--only|--hide)
+            COMPREPLY=($(compgen -W "$modules" -- "$cur"))
+            return 0
+            ;;
+        --theme)
+            COMPREPLY=($(compgen -W "$themes" -- "$cur"))
+            return 0
+            ;;
+        --completions)
+            COMPREPLY=($(compgen -W "$shells" -- "$cur"))
+            return 0
+            ;;
+    esac
+
+    case "$cur" in
+        --modules=*|--only=*|--hide=*)
+            COMPREPLY=($(compgen -W "$modules" -P "${cur%%=*}=" -- "${cur#*=}"))
+            return 0
+            ;;
+        --theme=*)
+            COMPREPLY=($(compgen -W "$themes" -P '--theme=' -- "${cur#*=}"))
+            return 0
+            ;;
+        --completions=*)
+            COMPREPLY=($(compgen -W "$shells" -P '--completions=' -- "${cur#*=}"))
+            return 0
+            ;;
+    esac
+
+    COMPREPLY=($(compgen -W '--version --help --list-options --list-modules --completions --init --reinit --config --no-config --donut --json --timing --no-cache --refresh --cache-dir --no-color --plain --theme --list-themes --no-theme --modules --only --hide --ascii_distro --ascii_colors --custom_ascii_path --battery-display --disk-display --disk-subtitle --disk-path --memory-unit --packages --package-managers --uptime --os-age --distro-display --color-blocks --cpu-temp-unit --memory-percent --no-memory-percent --cpu-show-temp --no-cpu-show-temp --cpu-speed --no-cpu-speed --cpu-frequency --no-cpu-frequency --cpu-cores --no-cpu-cores --cpu-brand --no-cpu-brand --shell-path --no-shell-path --shell-version --no-shell-version --refresh-rate --no-refresh-rate --de-version --no-de-version config path init check edit show schema --shell --force cache stats clear prune --collector --all --yes' -- "$cur"))
+}
+complete -F _infors_complete infors
