@@ -26,6 +26,7 @@
   --battery-display <mode> Battery output style (off, bar, infobar, barinfo)
   --disk-display <mode>    Disk output style (info, percentage, infobar, barinfo, bar)
   --disk-subtitle <mode>   Disk subtitle (name, dir, none, mount)
+  --disk-path <list>       Limit the disk module to specific mount points
   --memory-unit <unit>     Force memory unit (kib, mib, gib)
   --packages <mode>        Package summary verbosity (off, on, tiny)
   --uptime <mode>          Uptime shorthand (full, tiny, seconds)

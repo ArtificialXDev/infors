@@ -810,6 +810,17 @@ fn unknown_cpu_temperature_unit_is_a_usage_error() {
 }
 
 #[test]
+fn help_lists_the_documented_disk_path_override() {
+    let sandbox = Sandbox::new("help-disk-path");
+    let output = sandbox.run(&["--help"]);
+    assert_success(&output);
+    assert!(
+        stdout(&output).contains("--disk-path <list>"),
+        "--disk-path is documented in README/man and accepted by the parser"
+    );
+}
+
+#[test]
 fn help_and_version_exit_zero() {
     let sandbox = Sandbox::new("help");
     for flag in ["--help", "--version"] {
