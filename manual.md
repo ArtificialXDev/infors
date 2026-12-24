@@ -6,6 +6,7 @@
   - [Overview](#overview)
   - [Quick Start](#quick-start)
   - [Features](#features)
+  - [Supported platforms](#supported-platforms)
   - [Architecture](#architecture)
   - [Installation](#installation)
     - [From crates.io (Recommended)](#from-cratesio-recommended)
@@ -16,6 +17,7 @@
   - [Configuration](#configuration)
     - [Configuration Overview](#configuration-overview)
     - [flags section](#flags-section)
+    - [logo section (optional)](#logo-section-optional)
     - [modules array](#modules-array)
     - [Caching](#caching)
     - [Cache Maintenance](#cache-maintenance)
@@ -88,7 +90,7 @@
 - Rich ASCII art support with distro detection and custom artwork.
 - Tracks packages, shell, GPU, DE/WM, theme, and more per platform.
 - Commented configuration file shipped in human-readable JSONC format.
-- Works on Linux, Windows, macOS and FreeBSD with feature-aware fallbacks (see [Supported platforms](#supported-platforms)).
+- Works on Linux, Windows, macOS and FreeBSD with feature-aware fallbacks (see [Supported platforms](#supported-platforms)). Windows binaries are not released; install the Linux build inside WSL or build from source.
 - Plays nicely in scripts, status bars, and login shells.
 
 
@@ -98,9 +100,9 @@
 | Platform | Modules | Verified |
 | --- | --- | --- |
 | Linux | Full set, including distro detection, WM/DE, theme, resolution, battery and package managers | CI (`ubuntu-latest`) |
-| Windows | Full set from the registry and DXGI | CI (`windows-latest`) |
+| Windows | Full set from the registry and DXGI; no Windows binary is released, so install the Linux build inside WSL or build from source | CI (`windows-latest`) |
 | macOS 11+ | Full set: distro and codename, model identifier, CPU, memory, disks, GPUs, `pmset` battery, Homebrew and MacPorts | CI (`macos-latest`) |
-| FreeBSD | Full set: OS/kernel, SMBIOS model, CPU, memory, disks, `pciconf` GPUs, ACPI battery, `pkg` | Cross-compiled and linted from Linux; not run in CI |
+| FreeBSD | Full set: OS/kernel, SMBIOS model, CPU, memory, disks, `pciconf` GPUs, ACPI battery, `pkg` | Native backend in the tree; not built or tested in CI (GitHub hosts no FreeBSD runner) |
 | WSL | Linux build; the `wsl` extra module names the Windows build | Linux CI leg |
 
 Collectors return nothing instead of failing when a value is unavailable, so a module that does not exist on a platform shows `Unknown` or is simply blank. External commands used by the macOS and FreeBSD backends are always bounded by a timeout.
@@ -158,7 +160,7 @@ cp target/release/infors ~/.local/bin/
 
 ### Binary Releases
 
-If prebuilt archives are provided on the releases page:
+Prebuilt Linux archives (`.deb`, `.rpm`, tarball) are published on the releases page. No Windows binary is released: on Windows, install the Linux build inside [WSL](https://learn.microsoft.com/windows/wsl/) or build from source.
 
 1. Download the archive for your architecture.
 2. Extract the binary into a directory that is in your `PATH`.
@@ -170,7 +172,7 @@ infors also ships a Nix flake (`nix run github:Unanimous-Inc/infors`), a Dockerf
 
 ### Shell Completions
 
-`infors --completions <SHELL>` prints a completion script for `bash`, `zsh`, `fish`, `powershell`, `nushell` and `elvish`. Each script covers every flag, both halves of every boolean toggle, the module names and the six `config` actions; the flag list is generated from the same table as `infors --help`, so the two cannot drift apart.
+`infors --completions <SHELL>` prints a completion script for `bash`, `zsh`, `fish`, `powershell`, `nushell` and `elvish`. Each script covers every flag, both halves of every boolean toggle and the six `config` actions; the `powershell`, `nushell` and `elvish` scripts also complete module names, theme names and supported shells. The flag list is generated from the same table as `infors --help`, so the two cannot drift apart.
 
 | Shell | Install |
 | --- | --- |
@@ -351,7 +353,7 @@ The state column of `cache stats` is one of:
 
 Corrupt, truncated, stale-schema and unknown files are counted in the total as reclaimable, never as live. `cache stats` also prints the configured `limit`, whether the cache is `enabled`, and how many live entries the size cap has evicted so far.
 
-`cache clear` refuses to guess: with neither `--all` nor `--collector` it prints how much it would remove and exits non-zero, and `--yes` on its own means "yes, everything". A missing cache directory is reported as empty rather than as an error. Both `clear` and `prune` are safe to run while another `infors` is running: a file that disappears first counts as reclaimed, and a failed delete is reported on stderr without changing the exit code.
+`cache clear` refuses to guess: with neither `--all` nor `--collector` it prints how much it would remove and exits non-zero, and `--yes` on its own means "yes, everything". A missing cache directory is reported as empty rather than as an error. Both `clear` and `prune` are safe to run while another `infors` is running: a file that disappears first counts as reclaimed, and a failed delete is reported on stderr and makes the command exit `1`.
 
 ### Reloading Configs
 
@@ -370,7 +372,7 @@ infors reads configuration at startup. When you update `config.jsonc`:
 | `infors config init` | Write the bundled default config if missing; `--force` overwrites an existing file. |
 | `infors config check` | Parse the active config. Prints `config.jsonc:line:column`, the offending key, and a hint on failure. |
 | `infors config edit` | Open the config in `$VISUAL`, then `$EDITOR`; errors clearly when neither is set. |
-| `infors config show` | Print the effective configuration — defaults, then the file, then any `--flags` — as JSONC. |
+| `infors config show` | Print the effective configuration — defaults, then the file, then any flags given on the command line — as JSONC. |
 | `infors config schema` | Print the bundled JSON Schema, for editors that can take a schema from stdout. |
 
 ```bash
@@ -824,7 +826,7 @@ Deleting any config file forces infors to regenerate it on the next run, restori
 
 ## Frequently Asked Questions
 
-- **Does infors support macOS?** Not yet. macOS support is on the roadmap; community feedback speeds it up.
+- **Does infors support macOS?** Yes — macOS 11+ has a full native backend (see [Supported platforms](#supported-platforms)).
 - **Can I show multiple disks?** Yes. `disk_display` applies to every detected mount. Customize subtitles via `disk_subtitle`.
 - **How do I highlight GPU vendors?** Adjust the `key` in the `modules` array or use the ASCII art colors to accent hardware lines.
 - **Is there a way to localize labels?** Absolutely. Set the `key` field in the `modules` array to any text you like (ASCII recommended).

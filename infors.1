@@ -33,6 +33,8 @@ Tested in CI on \f[CR]ubuntu\-latest\f[R].
 .IP \[bu] 2
 \f[B]Windows\f[R] \[em] full module set from the registry and DXGI.
 Tested in CI on \f[CR]windows\-latest\f[R].
+No Windows binary is released; install the Linux build inside WSL or
+build from source.
 .IP \[bu] 2
 \f[B]macOS 11+\f[R] \[em] full module set: distro and codename, model
 identifier, CPU, memory, disks, GPUs, \f[CR]pmset\f[R] battery, Homebrew
@@ -42,7 +44,8 @@ Tested in CI on \f[CR]macos\-latest\f[R].
 \f[B]FreeBSD\f[R] \[em] full module set: OS and kernel, SMBIOS model,
 CPU, memory, disks, \f[CR]pciconf\f[R] GPUs, ACPI battery and
 \f[CR]pkg\f[R].
-Cross\-compiled and linted from Linux; not executed in CI.
+Native backend in the tree; not built or tested in CI (GitHub hosts no
+FreeBSD runner).
 .IP \[bu] 2
 \f[B]WSL\f[R] \[em] runs as the Linux build; the \f[CR]wsl\f[R] extra
 module reports the Windows build behind it.
@@ -330,7 +333,7 @@ Prints a clear error when neither is set.
 .P
 .PD
 Print the effective configuration\[em]bundled defaults, then the
-file, then any \f[CR]\-\-flags\f[R] given\[em]as JSONC.
+file, then any flags given on the command line\[em]as JSONC.
 .IP \[bu] 2
 \f[CR]config schema\f[R]
 .PD 0
@@ -375,7 +378,8 @@ collector that is no longer cached, and report the bytes reclaimed.
 Safe to run while \f[CR]infors\f[R] is running.
 .PP
 Nothing outside the resolved cache directory is ever modified, and a
-failed delete never changes the exit code.
+failed delete is reported on stderr and makes the command exit
+\f[CR]1\f[R].
 .SS CONFIGURATION
 infors uses a single JSONC file for configuration, typically located
 at:
