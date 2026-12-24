@@ -17,6 +17,17 @@ All notable changes to infors are documented here. The format follows
   once per run into an ink mask and that mask drives the brightness, so Arch's "A", Debian's swirl and
   NixOS's lambda read as silhouettes while the logo turns in 3D over the spinning torus.
 - The MIT `LICENSE` names ArtificialXDev as the copyright holder instead of a stale handle.
+- `--completions` with an unsupported shell now exits 1 instead of 0, so a script that checks the
+  status no longer treats the error message as a completion script.
+- `--cpu-temp-unit` now rejects unknown values with a usage error; any single character used to be
+  accepted silently and stored as the unit. Only `C`/`celsius`, `F`/`fahrenheit` and `off`/`none`
+  are accepted.
+- The `powershell`, `nushell` and `elvish` completions now offer the documented cache globals
+  (`--config`, `--no-config`, `--cache-dir`) on every `cache` subcommand.
+- `--disk-path <list>` now appears in `--help`; the flag was accepted by the parser and documented in
+  the README and manual, but hidden from the help output.
+- `infors cache clear` and `infors cache prune` now exit 1 when an entry could not be removed; the
+  warning was already printed, but the command still reported success.
 
 ## [2.1.0] - 2026-12-14
 
