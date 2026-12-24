@@ -37,8 +37,8 @@
           # directly, so both have to be on the linker path.
           nativeBuildInputs = [ pkgs.pkg-config ];
           buildInputs = [
-            pkgs.xorg.libX11
-            pkgs.xorg.libXrandr
+            pkgs.libX11
+            pkgs.libXrandr
           ];
 
           meta = {
@@ -85,8 +85,8 @@
               pkg-config
             ];
             buildInputs = [
-              pkgs.xorg.libX11
-              pkgs.xorg.libXrandr
+              pkgs.libX11
+              pkgs.libXrandr
             ];
           };
         }
