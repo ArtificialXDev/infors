@@ -263,8 +263,10 @@ fn list_themes_prints_every_documented_theme() {
     for name in names {
         let name = name.as_str().expect("theme names are strings");
         assert!(
-            listing.lines().any(|line| line.starts_with(name)),
-            "`--list-themes` omits `{name}`\n{listing}"
+            listing
+                .lines()
+                .any(|line| line.starts_with(name) && line.contains("bundled")),
+            "`--list-themes` must show `{name}` marked bundled\n{listing}"
         );
     }
 }
@@ -559,6 +561,65 @@ fn config_check_points_at_the_broken_line_and_column() {
     assert!(stderr(&ok).is_empty(), "stderr was: {}", stderr(&ok));
 }
 
+fn has_file_line_column(text: &str, path: &Path) -> bool {
+    let prefix = format!("{}:", path.display());
+    let Some(rest) = text.split_once(&prefix).map(|(_, rest)| rest) else {
+        return false;
+    };
+    let mut parts = rest.splitn(3, ':');
+    let line = parts.next().unwrap_or_default();
+    let column = parts.next().unwrap_or_default();
+    let line_digits = line.chars().take_while(char::is_ascii_digit).count();
+    let column_digits = column.chars().take_while(char::is_ascii_digit).count();
+    line_digits > 0 && line.len() == line_digits && column_digits > 0
+}
+
+#[test]
+fn config_check_reports_malformed_jsonc_with_file_line_column() {
+    let sandbox = Sandbox::new("config-check-malformed");
+    let broken = sandbox.write(
+        "malformed.jsonc",
+        "{\n  \"flags\" { \"memory_unit\": \"gib\" }\n}\n",
+    );
+
+    let output = sandbox.run(&["config", "check", "--config", broken.to_str().unwrap()]);
+    assert_failure(&output);
+    let err = stderr(&output);
+    assert!(
+        has_file_line_column(&err, &broken),
+        "expected `path:line:column` on stderr:\n{err}"
+    );
+    assert!(
+        err.contains("hint:"),
+        "the malformed-file diagnostic should include a hint:\n{err}"
+    );
+    assert!(
+        !stdout(&output).contains("Config OK"),
+        "a malformed file must not be reported as OK:\n{}",
+        stdout(&output)
+    );
+}
+
+#[test]
+fn config_check_warns_on_unknown_keys_and_modules_but_succeeds() {
+    let sandbox = Sandbox::new("config-check-warnings");
+    let fixture = sandbox.write(
+        "warnings.jsonc",
+        "{\n  \"bogus_root\": true,\n  \"modules\": [ { \"type\": \"not_a_module\" } ]\n}\n",
+    );
+
+    let output = sandbox.run(&["config", "check", "--config", fixture.to_str().unwrap()]);
+    assert_success(&output);
+    let out = stdout(&output);
+    assert!(
+        out.contains("Config OK with 2 warning(s)"),
+        "warnings must not turn into errors:\n{out}"
+    );
+    let err = stderr(&output);
+    assert!(err.contains("bogus_root"), "stderr was:\n{err}");
+    assert!(err.contains("not_a_module"), "stderr was:\n{err}");
+}
+
 #[test]
 fn config_show_merges_the_file_over_the_defaults() {
     let sandbox = Sandbox::new("config-show");
@@ -777,6 +838,25 @@ fn cache_stats_reports_an_empty_cache_then_a_populated_one() {
         "the total must be the last line:\n{text}"
     );
     assert!(cache.exists());
+}
+
+#[test]
+fn cache_stats_output_is_plain_text_and_greppable() {
+    let sandbox = Sandbox::new("cache-stats-grep");
+    let (cache, cache_dir) = sandbox_cache(&sandbox);
+    std::fs::write(cache.join("packages.json"), cache_entry("packages", 1)).expect("write entry");
+
+    let output = sandbox.run(&["cache", "stats", "--cache-dir", cache_dir.as_str()]);
+    assert_success(&output);
+    let text = stdout(&output);
+    assert!(
+        !text.contains('\u{1b}'),
+        "cache stats must stay plain text for scripts: {text:?}"
+    );
+    assert!(
+        text.lines().any(|line| line.starts_with("packages")),
+        "`infors cache stats | grep packages` must find a row:\n{text}"
+    );
 }
 
 #[test]
