@@ -210,6 +210,29 @@ fn json_output_parses_and_keeps_a_stable_key_set() {
 }
 
 #[test]
+fn first_run_json_keeps_config_creation_notice_out_of_stdout() {
+    let sandbox = Sandbox::new("json-first-run");
+    let args = ["--json", "--no-cache"];
+
+    let cold = sandbox.run(&args);
+    assert_success(&cold);
+    let value: serde_json::Value =
+        serde_json::from_str(&stdout(&cold)).expect("first-run stdout is a single JSON document");
+    assert!(value.is_object());
+    assert!(
+        stderr(&cold).contains("Created missing config: config.jsonc"),
+        "configuration creation should be reported on stderr: {}",
+        stderr(&cold)
+    );
+
+    let warm = sandbox.run(&args);
+    assert_success(&warm);
+    serde_json::from_str::<serde_json::Value>(&stdout(&warm))
+        .expect("subsequent stdout is a single JSON document");
+    assert!(!stderr(&warm).contains("Created missing config"));
+}
+
+#[test]
 fn json_output_matches_the_bundled_schema() {
     let sandbox = Sandbox::new("json-schema");
     let output = sandbox.run(&["--no-config", "--json", "--no-cache"]);
