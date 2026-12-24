@@ -31,12 +31,12 @@ system tools.
 - **Nine bundled colour themes, plus your own.** `--theme nord` picks one, `--list-themes` previews
   them all, and any `*.jsonc` file in `~/.config/infors/themes` becomes a theme — labels, values,
   separators and the logo recolour together.
-- **50 distributions** detected from `/etc/os-release` (with `lsb-release`, OpenWrt and Termux
+- **53 distributions** detected from `/etc/os-release` (with `lsb-release`, OpenWrt and Termux
   fallbacks), each with its own logo, including the Ubuntu flavours, Mint, Pop!_OS, Kali, the RHEL
   family, openSUSE, Alpine, NixOS, Gentoo, Void and SteamOS.
 - **Linux, Windows, macOS and FreeBSD backends** built on each platform's own APIs — registry and
-  DXGI on Windows, `sw_vers`/`pmset` on macOS, `pciconf`/`sysctl` on FreeBSD. FreeBSD is
-  cross-compiled and linted in CI, but no runner executes it.
+  DXGI on Windows, `sw_vers`/`pmset` on macOS, `pciconf`/`sysctl` on FreeBSD. FreeBSD is not built
+  or tested in CI, because GitHub hosts no FreeBSD runner.
 - **One 1.3 MB binary** on x86_64 Linux, with no daemon and no service to run; the JSONC config is
   generated on first run and validated with `infors config check`.
 - **Six shell completions** — bash, zsh, fish, PowerShell, Nushell and Elvish — generated from the
@@ -90,8 +90,8 @@ tar -xzf infors-2.1.0-linux-x86_64.tar.gz
 ### Windows (`.zip`)
 
 Download the `.zip` (or the bare `.exe`) from the
-[Releases page](https://github.com/Unanimous-Inc/infors/releases), unpack it, and run `infors.exe`
-from a terminal that can find it on `PATH`:
+[Releases page](https://github.com/Unanimous-Inc/infors/releases), unpack it, and run the extracted
+`infors-<version>-windows-x86_64.exe` from a terminal that can find it on `PATH`:
 
 ```powershell
 Expand-Archive infors-2.1.0-windows-x86_64.zip -DestinationPath $env:USERPROFILE\bin
@@ -250,7 +250,7 @@ Head over to the [issues](https://github.com/Unanimous-Inc/infors/issues)!
 | Linux | Full set: distro detection (Arch, Debian/Ubuntu, Fedora/RHEL, Alpine, NixOS, openSUSE, Void, Gentoo and many more), WM/DE, theme, resolution, battery, packages | `ubuntu-latest` |
 | Windows | Full set via the registry and DXGI: edition, build, CPU, GPU, memory, disks, battery, shell | `windows-latest` |
 | macOS (11 Big Sur and newer) | Full set: `sw_vers`-equivalent distro and codename, model identifier, CPU/cores/clock, memory, disks, GPUs, battery via `pmset`, Homebrew and MacPorts counts, Aqua/Quartz, CoreGraphics resolution | `macos-latest` |
-| FreeBSD | Full set: OS/kernel, SMBIOS model, CPU, memory, disks, GPUs via `pciconf`, ACPI battery, `pkg` count | Not run in CI — cross-compiled and linted from Linux against `x86_64-unknown-freebsd`; GitHub hosts no FreeBSD runner |
+| FreeBSD | Full set: OS/kernel, SMBIOS model, CPU, memory, disks, GPUs via `pciconf`, ACPI battery, `pkg` count | Not built or tested in CI — GitHub hosts no FreeBSD runner |
 | WSL | The Linux build; the `wsl` extra module reports the Windows build behind it | Linux CI leg |
 
 Platform notes:
@@ -412,7 +412,7 @@ echo "Rustacean" | infors
 fortune | cowsay | infors
 ```
 
-infors will detect piped input via `stdin` and render the ASCII art above your system information.
+infors will detect piped input via `stdin` and render it as the ASCII logo beside your system information.
 
 If no piped input is provided, it will fall back to your configured or auto-detected ASCII art.
 
@@ -519,7 +519,7 @@ Rearrange, duplicate, or remove entries to customize your output. Insert `"break
 
 Besides the built-in collectors, these extra module types are available (run `infors --list-modules` for the full list):
 
-`swap`, `icons`, `cursor`, `wm_theme`, `local_ip`, `terminal`, `locale`, `timezone`, `board`, `bios`, `boot_mode`, `virtualization`, `gpu_driver`, `battery_time`, `dark_mode`, `load`, `users`, `init`, `display_server`, `font`
+`swap`, `icons`, `cursor`, `wm_theme`, `local_ip`, `terminal`, `locale`, `timezone`, `board`, `bios`, `boot_mode`, `virtualization`, `gpu_driver`, `battery_time`, `dark_mode`, `load`, `users`, `init`, `display_server`, `wsl`, `font`
 
 ---
 
@@ -594,6 +594,7 @@ infors can cache the few collectors that are slow but rarely change, so repeat r
 | `packages` | 86400 s     | The final package summary        |
 | `theme`    | 3600 s      | The desktop theme summary        |
 | `wm`       | 3600 s      | The window manager name          |
+| `wsl`      | 86400 s     | The Windows build behind WSL     |
 
 Everything else is collected live on every run. Disk usage, memory, uptime, the now-playing song, battery state and CPU frequency are **never** cached.
 
@@ -602,7 +603,7 @@ The cache lives in `$XDG_CACHE_HOME/infors` (usually `~/.cache/infors`) on Linux
 ```jsonc
 "cache": {
     "enabled": true,
-    "ttl_seconds": { "packages": 86400, "theme": 3600, "wm": 3600 },
+    "ttl_seconds": { "packages": 86400, "theme": 3600, "wm": 3600, "wsl": 86400 },
     "dir": "",
     "max_bytes": 1048576
 }
@@ -666,7 +667,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps --all-features
 cargo deny --config cargo-deny.toml check
 ```
 
-The test matrix covers Linux and Windows on stable plus the pinned MSRV
+The test matrix covers Linux, Windows and macOS on stable plus the pinned MSRV
 (`rust-version` in `Cargo.toml`, currently 1.88), `infors --json` is validated
 against `schema.json`, and a coverage report is published as a build artifact.
 `cargo deny` also runs weekly against the advisory database.
