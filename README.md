@@ -58,7 +58,7 @@ Every release also publishes prebuilt binaries on the
 | Debian / Ubuntu | `infors-2.1.0-debian-x86_64.deb`, `infors-2.1.0-debian-aarch64.deb` |
 | Fedora / RHEL / CentOS | `infors-2.1.0-rhel-x86_64.rpm` |
 | Other Linux | `infors-2.1.0-linux-x86_64.tar.gz`, `infors-2.1.0-linux-aarch64.tar.gz` |
-| Windows | `infors-2.1.0-windows-x86_64.zip` (a bare `.exe` is attached too) |
+| Windows | None — install the Linux build inside [WSL](https://learn.microsoft.com/windows/wsl/); see [Windows: install through WSL](#windows-install-through-wsl) |
 
 Homebrew, winget and the AUR are **not published yet** — there is no `brew install infors`,
 `winget install infors` or `yay -S infors` to point at today, so Arch and macOS users run
@@ -87,15 +87,12 @@ tar -xzf infors-2.1.0-linux-x86_64.tar.gz
 # ARM64: infors-2.1.0-linux-aarch64.tar.gz
 ```
 
-### Windows (`.zip`)
+### Windows: install through WSL
 
-Download the `.zip` (or the bare `.exe`) from the
-[Releases page](https://github.com/Unanimous-Inc/infors/releases), unpack it, and run the extracted
-`infors-<version>-windows-x86_64.exe` from a terminal that can find it on `PATH`:
-
-```powershell
-Expand-Archive infors-2.1.0-windows-x86_64.zip -DestinationPath $env:USERPROFILE\bin
-```
+infors does not publish Windows binaries. On Windows, install the Linux build inside
+[WSL](https://learn.microsoft.com/windows/wsl/): use one of the Linux packages above in your WSL
+distribution, and the `wsl` extra module reports the Windows build behind it (for example
+`Windows 11 build 22631 (WSL 2)`).
 
 ### Arch Linux: no AUR package yet
 
@@ -106,7 +103,7 @@ source. Arch is a first-class target in the platform table; only the packaging i
 ### macOS: no Homebrew formula or winget manifest yet
 
 There is no Homebrew formula and no winget manifest either. macOS users run `cargo install infors`,
-Windows users take the `.zip` above.
+and Windows users install through WSL as above.
 
 ### Build from source
 
@@ -191,7 +188,7 @@ Head over to the [issues](https://github.com/Unanimous-Inc/infors/issues)!
     - [Debian / Ubuntu (`.deb`)](#debian--ubuntu-deb)
     - [Fedora / RHEL / CentOS (`.rpm`)](#fedora--rhel--centos-rpm)
     - [Other Linux distributions (`.tar.gz`)](#other-linux-distributions-targz)
-    - [Windows (`.zip`)](#windows-zip)
+    - [Windows: install through WSL](#windows-install-through-wsl)
     - [Arch Linux: no AUR package yet](#arch-linux-no-aur-package-yet)
     - [macOS: no Homebrew formula or winget manifest yet](#macos-no-homebrew-formula-or-winget-manifest-yet)
     - [Build from source](#build-from-source)
@@ -248,7 +245,7 @@ Head over to the [issues](https://github.com/Unanimous-Inc/infors/issues)!
 | Platform | Modules | Verified in CI |
 | --- | --- | --- |
 | Linux | Full set: distro detection (Arch, Debian/Ubuntu, Fedora/RHEL, Alpine, NixOS, openSUSE, Void, Gentoo and many more), WM/DE, theme, resolution, battery, packages | `ubuntu-latest` |
-| Windows | Full set via the registry and DXGI: edition, build, CPU, GPU, memory, disks, battery, shell | `windows-latest` |
+| Windows | Full set via the registry and DXGI: edition, build, CPU, GPU, memory, disks, battery, shell — via a source build; installs go through WSL | `windows-latest` |
 | macOS (11 Big Sur and newer) | Full set: `sw_vers`-equivalent distro and codename, model identifier, CPU/cores/clock, memory, disks, GPUs, battery via `pmset`, Homebrew and MacPorts counts, Aqua/Quartz, CoreGraphics resolution | `macos-latest` |
 | FreeBSD | Full set: OS/kernel, SMBIOS model, CPU, memory, disks, GPUs via `pciconf`, ACPI battery, `pkg` count | Not built or tested in CI — GitHub hosts no FreeBSD runner |
 | WSL | The Linux build; the `wsl` extra module reports the Windows build behind it | Linux CI leg |
@@ -388,11 +385,10 @@ colors stay readable. `assets/example-theme.jsonc` is a fully commented starting
 | Debian / Ubuntu | `.deb` (x86_64, aarch64) | [Releases](https://github.com/Unanimous-Inc/infors/releases) |
 | Fedora / RHEL / CentOS | `.rpm` (x86_64) | [Releases](https://github.com/Unanimous-Inc/infors/releases) |
 | Other Linux | `.tar.gz` (x86_64, aarch64) | [Releases](https://github.com/Unanimous-Inc/infors/releases) |
-| Windows | `.zip` / `.exe` (x86_64) | [Releases](https://github.com/Unanimous-Inc/infors/releases) |
+| Windows | WSL only — no Windows binary is released | See [Windows: install through WSL](#windows-install-through-wsl) |
 | Any (Rust) | crates.io `infors` | [crates.io](https://crates.io/crates/infors) |
 | Arch Linux | AUR | ⚠️ not published yet |
 | macOS | Homebrew | ⚠️ not published yet |
-| Windows | winget | ⚠️ not published yet |
 
 ---
 
