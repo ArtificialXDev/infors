@@ -172,7 +172,7 @@ infors also ships a Nix flake (`nix run github:Unanimous-Inc/infors`), a Dockerf
 
 ### Shell Completions
 
-`infors --completions <SHELL>` prints a completion script for `bash`, `zsh`, `fish`, `powershell`, `nushell` and `elvish`. Each script covers every flag, both halves of every boolean toggle and the six `config` actions; the `powershell`, `nushell` and `elvish` scripts also complete module names, theme names and supported shells. The flag list is generated from the same table as `infors --help`, so the two cannot drift apart.
+`infors --completions <SHELL>` prints a completion script for `bash`, `zsh`, `fish`, `powershell`, `nushell` and `elvish`. Each script covers every flag, both halves of every boolean toggle and the six `config` actions, and completes module names for `--modules`, `--only` and `--hide`, theme names for `--theme` and the six supported shells for `--completions`. The flag list is generated from the same table as `infors --help`, so the two cannot drift apart.
 
 | Shell | Install |
 | --- | --- |

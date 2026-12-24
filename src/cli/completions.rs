@@ -1,9 +1,9 @@
 //! Shell completion scripts, all generated from [`crate::cli::OPTIONS`].
 //!
-//! bash, zsh and fish keep the flat word lists they have always emitted, so the
-//! scripts already installed by users keep working byte for byte. The richer
-//! generators (powershell, nushell, elvish) additionally complete module names,
-//! themes, bundled shells and the `config` actions.
+//! Every generator completes the flags, the `config` and `cache` actions and,
+//! after `--modules`, `--only`, `--hide`, `--theme` and `--completions`, the
+//! module names, theme names and supported shells from the same tables the
+//! binary uses.
 
 use super::{CliOption, Surface, lookup, names, surface_names};
 use crate::cache::cli::{ACTIONS as CACHE_ACTIONS, subcommand_names as cache_subcommands};
@@ -71,14 +71,87 @@ fn flat_words() -> String {
 }
 
 fn bash() -> String {
-    format!(
-        "# bash completion for infors\ncomplete -W \"{}\" infors\n",
+    let mut out = String::from(concat!(
+        "# bash completion for infors\n",
+        "_infors_complete() {\n",
+        "    local cur prev modules themes shells\n",
+        "    cur=\"${COMP_WORDS[COMP_CWORD]}\"\n",
+        "    prev=\"\"\n",
+        "    if (( COMP_CWORD > 0 )); then\n",
+        "        prev=\"${COMP_WORDS[COMP_CWORD-1]}\"\n",
+        "    fi\n\n",
+    ));
+    out.push_str(&format!("    modules='{}'\n", module_names().join(" ")));
+    out.push_str(&format!("    themes='{}'\n", theme_names().join(" ")));
+    out.push_str(&format!("    shells='{}'\n\n", shell_names().join(" ")));
+    out.push_str(concat!(
+        "    case \"$prev\" in\n",
+        "        --modules|--only|--hide)\n",
+        "            COMPREPLY=($(compgen -W \"$modules\" -- \"$cur\"))\n",
+        "            return 0\n",
+        "            ;;\n",
+        "        --theme)\n",
+        "            COMPREPLY=($(compgen -W \"$themes\" -- \"$cur\"))\n",
+        "            return 0\n",
+        "            ;;\n",
+        "        --completions)\n",
+        "            COMPREPLY=($(compgen -W \"$shells\" -- \"$cur\"))\n",
+        "            return 0\n",
+        "            ;;\n",
+        "    esac\n\n",
+        "    case \"$cur\" in\n",
+        "        --modules=*|--only=*|--hide=*)\n",
+        "            COMPREPLY=($(compgen -W \"$modules\" -P \"${cur%%=*}=\" -- \"${cur#*=}\"))\n",
+        "            return 0\n",
+        "            ;;\n",
+        "        --theme=*)\n",
+        "            COMPREPLY=($(compgen -W \"$themes\" -P '--theme=' -- \"${cur#*=}\"))\n",
+        "            return 0\n",
+        "            ;;\n",
+        "        --completions=*)\n",
+        "            COMPREPLY=($(compgen -W \"$shells\" -P '--completions=' -- \"${cur#*=}\"))\n",
+        "            return 0\n",
+        "            ;;\n",
+        "    esac\n\n",
+    ));
+    out.push_str(&format!(
+        "    COMPREPLY=($(compgen -W '{}' -- \"$cur\"))\n",
         flat_words()
-    )
+    ));
+    out.push_str("}\ncomplete -F _infors_complete infors\n");
+    out
 }
 
 fn zsh() -> String {
-    format!("#compdef infors\n_arguments '*: :({})'\n", flat_words())
+    let mut out = String::from("#compdef infors\n_infors() {\n    local modules themes shells\n");
+    out.push_str(&format!("    modules=({})\n", module_names().join(" ")));
+    out.push_str(&format!("    themes=({})\n", theme_names().join(" ")));
+    out.push_str(&format!(
+        "    shells=({})\n\n    _arguments -s \\\n",
+        shell_names().join(" ")
+    ));
+    for (flag, label, values) in [
+        ("--modules", "modules", "$modules"),
+        ("--only", "modules", "$modules"),
+        ("--hide", "modules", "$modules"),
+        ("--theme", "theme", "$themes"),
+        ("--completions", "shell", "$shells"),
+    ] {
+        let summary = lookup(flag).expect("value flag resolves").summary;
+        out.push_str(&format!(
+            "        '{flag}[{summary}]:{label}:({values})' \\\n"
+        ));
+    }
+    out.push_str(&format!("        '*: :({})'\n", flat_words()));
+    out.push_str(concat!(
+        "}\n",
+        "if [[ \"${funcstack[1]}\" == \"_infors\" ]]; then\n",
+        "    _infors \"$@\"\n",
+        "else\n",
+        "    compdef _infors infors 2>/dev/null\n",
+        "fi\n",
+    ));
+    out
 }
 
 fn fish() -> String {
@@ -89,7 +162,21 @@ fn fish() -> String {
         .filter(|option| option.surface == Surface::Root)
     {
         for name in names(option) {
-            out.push_str(&format!("complete -c infors -l {}\n", &name[2..]));
+            let values = (name == option.long).then(|| match option.long {
+                "--modules" | "--only" | "--hide" => module_names(),
+                "--theme" => theme_names(),
+                "--completions" => shell_names(),
+                _ => Vec::new(),
+            });
+            match values.as_deref() {
+                Some(values) if !values.is_empty() => out.push_str(&format!(
+                    "complete -c infors -l {} -r -f -a \"{}\" -d \"{}\"\n",
+                    &name[2..],
+                    values.join(" "),
+                    fish_description(option.summary)
+                )),
+                _ => out.push_str(&format!("complete -c infors -l {}\n", &name[2..])),
+            }
         }
     }
 
@@ -540,14 +627,22 @@ mod tests {
     /// The module list is platform-dependent (`wsl` is Linux-only), so the
     /// golden comparison keeps its line but ignores its contents; the module
     /// names themselves are covered by `rich_shells_offer_module_theme_and_shell_names`.
+    fn is_module_list(line: &str) -> bool {
+        line.contains("$moduleNames = @(")
+            || line.contains("def \"nu-complete infors modules\"")
+            || line.contains("var infors-modules = [")
+            || line.contains("modules='")
+            || line.contains("modules=(")
+            || line.contains("-l modules ")
+            || line.contains("-l only ")
+            || line.contains("-l hide ")
+    }
+
     fn mask_module_list(script: &str) -> String {
         script
             .lines()
             .map(|line| {
-                let is_module_list = line.contains("$moduleNames = @(")
-                    || line.contains("def \"nu-complete infors modules\"")
-                    || line.contains("var infors-modules = [");
-                if is_module_list {
+                if is_module_list(line) {
                     "<module list>"
                 } else {
                     line
@@ -575,12 +670,19 @@ mod tests {
     #[test]
     fn the_golden_comparison_ignores_the_platform_module_list() {
         let first_module = crate::core::module_names()[0];
-        for shell in ["powershell", "nushell", "elvish"] {
+        for shell in SHELLS {
             let script = render(shell);
-            let renamed = script.replace(
-                &format!("'{first_module}'"),
-                &format!("'{first_module}_not_a_module'"),
-            );
+            let renamed = script
+                .lines()
+                .map(|line| {
+                    if is_module_list(line) {
+                        line.replace(first_module, &format!("{first_module}_not_a_module"))
+                    } else {
+                        line.to_string()
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
             assert_ne!(script, renamed, "{shell} should list {first_module}");
             assert_eq!(
                 stable(&script),
@@ -651,7 +753,7 @@ mod tests {
 
     #[test]
     fn rich_shells_offer_module_theme_and_shell_names() {
-        for shell in ["powershell", "nushell", "elvish"] {
+        for shell in SHELLS {
             let script = render(shell);
             for module in crate::core::module_names() {
                 assert!(script.contains(module), "{shell} misses module {module}");

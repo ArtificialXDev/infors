@@ -2,7 +2,7 @@ complete -c infors -l version
 complete -c infors -l help
 complete -c infors -l list-options
 complete -c infors -l list-modules
-complete -c infors -l completions
+complete -c infors -l completions -r -f -a "bash zsh fish powershell nushell elvish" -d "Print shell completions (bash, zsh, fish, powershell, nushell, elvish)"
 complete -c infors -l init
 complete -c infors -l reinit
 complete -c infors -l config
@@ -15,12 +15,12 @@ complete -c infors -l refresh
 complete -c infors -l cache-dir
 complete -c infors -l no-color
 complete -c infors -l plain
-complete -c infors -l theme
+complete -c infors -l theme -r -f -a "default catppuccin-mocha catppuccin-latte gruvbox-dark nord tokyo-night dracula solarized-dark monochrome" -d "Use a color theme, bundled or from the themes dir"
 complete -c infors -l list-themes
 complete -c infors -l no-theme
-complete -c infors -l modules
-complete -c infors -l only
-complete -c infors -l hide
+complete -c infors -l modules -r -f -a "titles os distro model kernel os_age uptime packages shell wm de cpu gpu memory disk resolution theme battery song colors swap icons cursor wm_theme local_ip terminal locale timezone board bios boot_mode virtualization gpu_driver battery_time dark_mode load users init display_server wsl font" -d "Build the layout from a module list (comma-separated)"
+complete -c infors -l only -r -f -a "titles os distro model kernel os_age uptime packages shell wm de cpu gpu memory disk resolution theme battery song colors swap icons cursor wm_theme local_ip terminal locale timezone board bios boot_mode virtualization gpu_driver battery_time dark_mode load users init display_server wsl font" -d "Render only listed modules (comma-separated)"
+complete -c infors -l hide -r -f -a "titles os distro model kernel os_age uptime packages shell wm de cpu gpu memory disk resolution theme battery song colors swap icons cursor wm_theme local_ip terminal locale timezone board bios boot_mode virtualization gpu_driver battery_time dark_mode load users init display_server wsl font" -d "Hide listed modules (comma-separated)"
 complete -c infors -l ascii_distro
 complete -c infors -l ascii_colors
 complete -c infors -l custom_ascii_path

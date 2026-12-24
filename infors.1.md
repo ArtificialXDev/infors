@@ -157,7 +157,7 @@ Each `*.jsonc` file there holds one palette with the same fields as the bundled 
 Precedence, highest first: `--no-theme`, `--theme <NAME>`, the config `theme` key, then `default`. A user file shadows a bundled theme with the same name. `--list-themes` marks every row `bundled` or `user`. An omitted color falls back to the default palette with one warning on stderr, and a file that is not UTF-8, is not valid JSONC, or has a wrongly typed field is reported with its file name, field and expected type, then skipped in favor of `default`; the run never aborts because of a theme file.
 
 ## SHELL COMPLETIONS
-`infors --completions <SHELL>` writes a completion script for `bash`, `zsh`, `fish`, `powershell`, `nushell` and `elvish`. Every script knows the full flag set, both halves of each boolean toggle and the six `config` actions; the powershell, nushell and elvish scripts also offer the module names, theme names and supported shells as values. The flag list is generated from the same table as `infors --help`.
+`infors --completions <SHELL>` writes a completion script for `bash`, `zsh`, `fish`, `powershell`, `nushell` and `elvish`. Every script knows the full flag set, both halves of each boolean toggle and the six `config` actions, and offers the module names for `--modules`, `--only` and `--hide`, the theme names for `--theme` and the six supported shells for `--completions` as values. The flag list is generated from the same table as `infors --help`.
 
 - `bash`: `infors --completions bash > ~/.local/share/bash-completion/completions/infors`
 - `zsh`: `infors --completions zsh > "${fpath[1]}/_infors"`

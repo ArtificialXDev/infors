@@ -8,6 +8,9 @@ All notable changes to infors are documented here. The format follows
 
 ### Changed
 
+- The `bash`, `zsh` and `fish` completions now complete module names for `--modules`,
+  `--only` and `--hide`, theme names for `--theme` and the six supported shells for `--completions`,
+  matching the powershell, nushell and elvish scripts.
 - The README now opens with a screenshot strip, a plain-language introduction and a single top-level
   Install section, and its Windows captures are named for the OS they show.
 - The README now counts 53 detected distributions, lists `wsl` among the extra modules and cached

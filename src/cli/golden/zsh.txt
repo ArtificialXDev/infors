@@ -1,2 +1,20 @@
 #compdef infors
-_arguments '*: :(--version --help --list-options --list-modules --completions --init --reinit --config --no-config --donut --json --timing --no-cache --refresh --cache-dir --no-color --plain --theme --list-themes --no-theme --modules --only --hide --ascii_distro --ascii_colors --custom_ascii_path --battery-display --disk-display --disk-subtitle --disk-path --memory-unit --packages --package-managers --uptime --os-age --distro-display --color-blocks --cpu-temp-unit --memory-percent --no-memory-percent --cpu-show-temp --no-cpu-show-temp --cpu-speed --no-cpu-speed --cpu-frequency --no-cpu-frequency --cpu-cores --no-cpu-cores --cpu-brand --no-cpu-brand --shell-path --no-shell-path --shell-version --no-shell-version --refresh-rate --no-refresh-rate --de-version --no-de-version config path init check edit show schema --shell --force cache stats clear prune --collector --all --yes)'
+_infors() {
+    local modules themes shells
+    modules=(titles os distro model kernel os_age uptime packages shell wm de cpu gpu memory disk resolution theme battery song colors swap icons cursor wm_theme local_ip terminal locale timezone board bios boot_mode virtualization gpu_driver battery_time dark_mode load users init display_server wsl font)
+    themes=(default catppuccin-mocha catppuccin-latte gruvbox-dark nord tokyo-night dracula solarized-dark monochrome)
+    shells=(bash zsh fish powershell nushell elvish)
+
+    _arguments -s \
+        '--modules[Build the layout from a module list (comma-separated)]:modules:($modules)' \
+        '--only[Render only listed modules (comma-separated)]:modules:($modules)' \
+        '--hide[Hide listed modules (comma-separated)]:modules:($modules)' \
+        '--theme[Use a color theme, bundled or from the themes dir]:theme:($themes)' \
+        '--completions[Print shell completions (bash, zsh, fish, powershell, nushell, elvish)]:shell:($shells)' \
+        '*: :(--version --help --list-options --list-modules --completions --init --reinit --config --no-config --donut --json --timing --no-cache --refresh --cache-dir --no-color --plain --theme --list-themes --no-theme --modules --only --hide --ascii_distro --ascii_colors --custom_ascii_path --battery-display --disk-display --disk-subtitle --disk-path --memory-unit --packages --package-managers --uptime --os-age --distro-display --color-blocks --cpu-temp-unit --memory-percent --no-memory-percent --cpu-show-temp --no-cpu-show-temp --cpu-speed --no-cpu-speed --cpu-frequency --no-cpu-frequency --cpu-cores --no-cpu-cores --cpu-brand --no-cpu-brand --shell-path --no-shell-path --shell-version --no-shell-version --refresh-rate --no-refresh-rate --de-version --no-de-version config path init check edit show schema --shell --force cache stats clear prune --collector --all --yes)'
+}
+if [[ "${funcstack[1]}" == "_infors" ]]; then
+    _infors "$@"
+else
+    compdef _infors infors 2>/dev/null
+fi
