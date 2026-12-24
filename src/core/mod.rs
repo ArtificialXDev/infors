@@ -162,6 +162,11 @@ pub fn module_names() -> Vec<&'static str> {
     ModuleKind::all_names()
 }
 
+/// True when `name` resolves to a built-in module or a registered extra.
+pub fn is_known_module(name: &str) -> bool {
+    ModuleKind::from_field_name(name).is_some()
+}
+
 struct CollectContext {
     flags: settings::Flags,
     cache: Cache,

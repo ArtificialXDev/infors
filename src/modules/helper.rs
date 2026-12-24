@@ -217,11 +217,7 @@ pub fn handle_args<I: Iterator<Item = String>>(mut args: I) -> Result<CliOverrid
             }
             "--modules" => {
                 let val = expect_value(&mut args, "--modules")?;
-                let modules = val
-                    .split(',')
-                    .map(|item| item.trim().to_string())
-                    .filter(|item| !item.is_empty())
-                    .collect::<Vec<_>>();
+                let modules = parse_module_list("--modules", &val)?;
                 overrides.modules = if modules.is_empty() {
                     None
                 } else {
@@ -286,11 +282,7 @@ pub fn handle_args<I: Iterator<Item = String>>(mut args: I) -> Result<CliOverrid
             }
             "--only" => {
                 let val = expect_value(&mut args, "--only")?;
-                let modules = val
-                    .split(',')
-                    .map(|item| item.trim().to_string())
-                    .filter(|item| !item.is_empty())
-                    .collect::<Vec<_>>();
+                let modules = parse_module_list("--only", &val)?;
                 overrides.only_modules = if modules.is_empty() {
                     None
                 } else {
@@ -299,11 +291,8 @@ pub fn handle_args<I: Iterator<Item = String>>(mut args: I) -> Result<CliOverrid
             }
             "--hide" => {
                 let val = expect_value(&mut args, "--hide")?;
-                for entry in val.split(',') {
-                    let trimmed = entry.trim();
-                    if !trimmed.is_empty() {
-                        overrides.hide_modules.insert(trimmed.to_string());
-                    }
+                for entry in parse_module_list("--hide", &val)? {
+                    overrides.hide_modules.insert(entry);
                 }
             }
             "--memory-percent" => overrides.set_bool("memory_percent", true),
@@ -468,6 +457,29 @@ fn expect_value(args: &mut impl Iterator<Item = String>, flag: &str) -> Result<S
         println!("⚠️ use --help for more info");
         Err(1)
     }
+}
+
+/// Splits a comma-separated module list and rejects names no module owns.
+fn parse_module_list(flag: &str, value: &str) -> Result<Vec<String>, i32> {
+    let entries: Vec<String> = value
+        .split(',')
+        .map(|item| item.trim().to_string())
+        .filter(|item| !item.is_empty())
+        .collect();
+
+    for entry in &entries {
+        if !crate::core::is_known_module(entry) {
+            let names = crate::core::module_names();
+            let hint = crate::config::diagnostics::suggest(entry, &names)
+                .map(|suggestion| format!(" (did you mean `{suggestion}`?)"))
+                .unwrap_or_default();
+            eprintln!("❌ Unknown module `{entry}` for {flag}{hint}");
+            eprintln!("⚠️ valid modules: {}", names.join(", "));
+            return Err(1);
+        }
+    }
+
+    Ok(entries)
 }
 
 /// Renders completions for `shell`, or a usage message for unknown shells.
