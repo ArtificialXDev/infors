@@ -151,7 +151,11 @@ run_hyperfine() {
   local runs="$1" warm="$2" out="$3" prepare="$4"
   local args=( --warmup "$warm" --runs "$runs" --export-json "$out" --style full )
   [[ -n "$prepare" ]] && args+=( --prepare "$prepare" )
-  hyperfine "${args[@]}" "${commands[@]}" >/dev/tty
+  if { true >/dev/tty; } 2>/dev/null; then
+    hyperfine "${args[@]}" "${commands[@]}" >/dev/tty
+  else
+    hyperfine "${args[@]}" "${commands[@]}"
+  fi
 }
 
 printf "Running %d runs (warmup %d) →\n" "$RUNS" "$WARMUP"
@@ -209,8 +213,6 @@ echo "$table"
 
 # Winner, runner-up, slowest
 winner_cmd="$(jq -r '.results | sort_by(.mean) | .[0].command' "$RESULTS_JSON")"
-runner_cmd="$(jq -r '.results | sort_by(.mean) | .[1].command' "$RESULTS_JSON")"
-slow_cmd="$(jq -r '.results | sort_by(.mean) | .[-1].command' "$RESULTS_JSON")"
 w_mean="$(jq -r '.results | sort_by(.mean) | .[0].mean' "$RESULTS_JSON")"
 r_mean="$(jq -r '.results | sort_by(.mean) | .[1].mean' "$RESULTS_JSON")"
 s_mean="$(jq -r '.results | sort_by(.mean) | .[-1].mean' "$RESULTS_JSON")"
@@ -225,5 +227,5 @@ printf "Advantage vs slowest: %s%% faster (%.6fs vs %.6fs)\n" "$adv_vs_slowest" 
 
 # Post-run noise hint (if still noisy)
 if any_noisy; then
-  printf "\nNote: outliers still present. Try: higher --warmup/--runs, close background tasks, --pin-cpu, or disable turbo.\n"
+  printf "\nNote: outliers still present. Try: higher -w/-r, close background tasks, --pin-cpu, or disable turbo.\n"
 fi
